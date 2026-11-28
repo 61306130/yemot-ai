@@ -22,7 +22,7 @@ export async function GET(request) {
     // הכנת הקול מראש במערכת הראשית, כדי שהמתקשר הראשון לא יחכה.
     // לא בקול Chirp - שם כל הקראה עולה מהמכסה, אז מקריאים רק כשמישהו באמת מאזין
     const st = await getSettings().catch(() => ({}));
-    if (!/Chirp/.test(String(st['voice.name'] || ''))) await say(bulletinText(b), { cache: true }).catch(() => {});
+    await say(bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch(() => {}); // מקליטים מראש בקול של מייקרוסופט (כמו בשלוחה)
     return Response.json({ ok: true, items: b.items.length, createdAt: b.createdAt });
   } catch (e) {
     console.error('news-refresh:', e);

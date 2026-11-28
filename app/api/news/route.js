@@ -6,6 +6,9 @@ import { say } from '../../../lib/voice.js';
 import { logError } from '../../../lib/store.js';
 import { trackListen } from '../../../lib/newsstats.js';
 
+// החדשות בקול של מייקרוסופט (חינמי בלי הגבלה), כדי שהתווים של Chirp יישארו לתשובות של בוטי
+const NEWS_VOICE = 'he-IL-AvriNeural';
+
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
@@ -50,6 +53,7 @@ async function handle(request) {
     }
     if (p.aidiag === 'hosts') {
       const sy = await import('../../../lib/systems.js');
+      if (p.do === 'addsearch') return Response.json(await sy.addMainExtension(4, 'search', 'חיפוש בגוגל').catch((e) => ({ error: e.message })));
       if (p.do === 'hidemain') return Response.json(await sy.hideMainLinks().catch((e) => ({ error: e.message })));
       if (p.do === 'test') {
         const { sql } = await import('../../../lib/db.js');
@@ -178,12 +182,12 @@ async function handle(request) {
     bulletin = have.data;
     if (have.stale) bg(() => refreshBulletin().catch((e) => console.error('חדשות ברקע:', e)));
   } else {
-    if (!choice && !p.wait) return reply(tapRead([await say(WAIT, { cache: true })], 'wait', 1));
+    if (!choice && !p.wait) return reply(tapRead([await say(WAIT, { cache: true, voice: NEWS_VOICE })], 'wait', 1));
     try {
       bulletin = await getBulletin();
     } catch (err) {
       logError('news', err);
-      return reply(`id_list_message=${await say('סליחה, לא ניתן לטעון את החדשות כרגע. נסו שוב בעוד כמה דקות', { cache: true })}&go_to_folder=/`);
+      return reply(`id_list_message=${await say('סליחה, לא ניתן לטעון את החדשות כרגע. נסו שוב בעוד כמה דקות', { cache: true, voice: NEWS_VOICE })}&go_to_folder=/`);
     }
   }
   const items = bulletin.items;
@@ -196,23 +200,23 @@ async function handle(request) {
 
   // כניסה לשלוחה, או בקשה לשמיעה חוזרת
   if (!choice || choice === '0') {
-    const [b, m] = await Promise.all([say(bulletinText, { cache: true }), say(MENU, { cache: true })]);
+    const [b, m] = await Promise.all([say(bulletinText, { cache: true, voice: NEWS_VOICE }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
     return reply(tapRead([b, m], `sel${n + 1}`));
   }
 
   // לא הקישו כלום - יוצאים לתפריט הראשי
   if (choice === 'None') {
-    return reply(`id_list_message=${await say('תודה שהאזנתם', { cache: true })}&go_to_folder=/`);
+    return reply(`id_list_message=${await say('תודה שהאזנתם', { cache: true, voice: NEWS_VOICE })}&go_to_folder=/`);
   }
 
   const item = items[Number(choice) - 1];
   if (!item) {
-    const [a, m] = await Promise.all([say(`אין ידיעה מספר ${choice}`, { cache: true }), say(MENU, { cache: true })]);
+    const [a, m] = await Promise.all([say(`אין ידיעה מספר ${choice}`, { cache: true, voice: NEWS_VOICE }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
     return reply(tapRead([a, m], `sel${n + 1}`));
   }
   const [d, m] = await Promise.all([
-    say(`${item.title}. ${item.details || item.summary}`, { cache: true }),
-    say(MENU_AFTER_ITEM, { cache: true }),
+    say(`${item.title}. ${item.details || item.summary}`, { cache: true, voice: NEWS_VOICE }),
+    say(MENU_AFTER_ITEM, { cache: true, voice: NEWS_VOICE }),
   ]);
   return reply(tapRead([d, m], `sel${n + 1}`));
 }
