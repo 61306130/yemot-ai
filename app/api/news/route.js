@@ -140,6 +140,7 @@ async function handle(request) {
       const v = await import('../../../lib/voice.js');
       return Response.json(await v.regenAll({ budgetMs: 45000, before: p.before || null }));
     }
+    if (p.aidiag === 'sttab') return Response.json(await (await import('../../../lib/sttab.js')).sttAB({ folder: p.folder || '1', n: Math.min(20, Number(p.n) || 8), skip: Number(p.skip) || 0, ...(p.eng ? { engines: p.eng.split(',') } : {}) }));
     if (p.aidiag === 'maps') return Response.json(await ai.mapsProbe(p.q || undefined));
     if (p.aidiag === 'bot') {
       const v = await import('../../../lib/voice.js');
