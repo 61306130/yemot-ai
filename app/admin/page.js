@@ -115,6 +115,8 @@ html,body{overflow-x:clip}
 .tag.warn{background:rgba(255,209,102,.14);color:var(--warn)}
 
 /* פקדים */
+.ro-bar{position:sticky;top:0;z-index:60;text-align:center;padding:8px 12px;font-size:13px;font-weight:600;background:linear-gradient(135deg,#ffb020,#ff7a00);color:#fff}
+.ro .main input,.ro .main select,.ro .main textarea,.ro .main .sw,.ro .main .btn:not(.ghost),.ro .main .btn.danger{pointer-events:none;opacity:.55}
 .btn{border:none;border-radius:13px;padding:11px 18px;font-size:14px;font-weight:600;background:var(--grad);color:#fff;transition:.2s;box-shadow:0 8px 24px rgba(124,92,255,.32)}
 .btn:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(124,92,255,.45)}
 .btn:active{transform:translateY(0)}
@@ -200,13 +202,19 @@ const Icon = ({ d, s = 20 }) => (
 
 /* ============================ בסיס API ============================ */
 const KEY = 'yemot_admin_key';
+const VKEY = 'yemot_view_key';
+// קישור צפייה חד-פעמי: https://<20 תווים>.fixapp.site
+const isViewer = () => typeof window !== 'undefined' && /^[a-z0-9]{20}\.fixapp\.site$/.test(window.location.hostname);
 function useApi() {
   const keyRef = useRef(typeof window !== 'undefined' ? sessionStorage.getItem(KEY) || '' : '');
   return useCallback(async (path, opts = {}) => {
     const [pp, qs] = path.split('?');
+    const viewer = isViewer();
+    if (viewer && (opts.method || 'GET') !== 'GET') throw new Error('מצב צפייה בלבד - אי אפשר לשנות כלום');
       const r = await fetch(`/api/admin?p=${encodeURIComponent(pp)}${qs ? '&' + qs : ''}`, {
       method: opts.method || 'GET',
-      headers: { 'x-admin-key': keyRef.current, 'content-type': 'application/json' },
+      headers: viewer ? { 'x-view-key': sessionStorage.getItem(VKEY) || '', 'content-type': 'application/json' }
+        : { 'x-admin-key': keyRef.current, 'content-type': 'application/json' },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
     const data = await r.json().catch(() => ({}));
@@ -219,10 +227,35 @@ function useApi() {
 export default function Admin() {
   const [authed, setAuthed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [viewer, setViewer] = useState(null); // null = לא צופה; {until} / {error}
   useEffect(() => {
+    if (isViewer()) {
+      const open = async () => {
+        let until = sessionStorage.getItem(VKEY + '_until');
+        if (!sessionStorage.getItem(VKEY)) {
+          const r = await fetch('/api/admin?p=view-open', { method: 'POST' }).catch(() => null);
+          const d = r ? await r.json().catch(() => ({})) : {};
+          if (!d.ok) return setViewer({ error: d.error || 'תקלת תקשורת' });
+          sessionStorage.setItem(VKEY, d.session);
+          sessionStorage.setItem(VKEY + '_until', d.until);
+          until = d.until;
+        }
+        setViewer({ until });
+      };
+      open().finally(() => setReady(true));
+      return;
+    }
     setAuthed(!!sessionStorage.getItem(KEY));
     setReady(true);
   }, []);
+  if (ready && viewer) return (
+    <>
+      <style>{CSS}</style>
+      <div className="aurora" />
+      {viewer.error ? <div className="login-wrap"><div className="login glass" style={{ textAlign: 'center' }}><h1>🔒</h1><p>{viewer.error}</p></div></div>
+        : <ViewerShell until={viewer.until} onEnd={() => { sessionStorage.removeItem(VKEY); setViewer({ error: 'זמן הצפייה הסתיים' }); }} />}
+    </>
+  );
   if (!ready) return <><style>{CSS}</style><div className="aurora" /></>;
   return (
     <>
@@ -232,6 +265,67 @@ export default function Admin() {
       {authed ? <Dash onLogout={() => { sessionStorage.removeItem(KEY); setAuthed(false); }} />
         : <Login onIn={() => setAuthed(true)} />}
     </>
+  );
+}
+
+/* ---------------- צפייה בלבד ---------------- */
+function ViewerShell({ until, onEnd }) {
+  const [left, setLeft] = useState(() => new Date(until).getTime() - Date.now());
+  useEffect(() => {
+    const t = setInterval(() => {
+      const l = new Date(until).getTime() - Date.now();
+      setLeft(l);
+      if (l <= 0) { clearInterval(t); onEnd(); }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [until, onEnd]);
+  const m = Math.max(0, Math.floor(left / 60000)), sec = Math.max(0, Math.floor((left % 60000) / 1000));
+  return (
+    <div className="ro">
+      <div className="ro-bar">👁️ מצב צפייה בלבד · אי אפשר לשנות הגדרות · נותרו {m}:{String(sec).padStart(2, '0')} דקות</div>
+      <Dash onLogout={onEnd} readOnly />
+    </div>
+  );
+}
+
+function ViewLinks({ api, notify }) {
+  const [d, reload] = useLoad(() => api('viewlinks'), [api]);
+  const [note, setNote] = useState('');
+  const [made, setMade] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    setBusy(true);
+    try { const r = await api('viewlinks', { method: 'POST', body: { note } }); setMade(r.url); setNote(''); reload();
+      try { await navigator.clipboard.writeText(r.url); notify('הקישור נוצר והועתק'); } catch { notify('הקישור נוצר'); } }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const revoke = async (id) => {
+    if (!confirm('לבטל את הקישור? מי שצופה בו עכשיו ינותק.')) return;
+    try { await api('viewlinks/revoke', { method: 'POST', body: { id } }); notify('הקישור בוטל'); reload(); } catch (e) { notify(e.message, 'err'); }
+  };
+  const st = { waiting: ['ממתין לפתיחה', ''], active: ['בצפייה עכשיו', 'ok'], ended: ['הסתיים', ''], expired: ['פג לפני שנפתח', 'bad'], revoked: ['בוטל', 'bad'] };
+  return (
+    <div className="card glass" style={{ marginBottom: 16 }}>
+      <div className="ch"><div><h3>קישור צפייה חד-פעמי</h3>
+        <p>קישור על fixapp.site שנפתח פעם אחת בלבד (עד 24 שעות מהיצירה), ונותן שעה של צפייה באתר בלי אפשרות לשנות כלום. סיסמאות וקישורים נסתרים מוסתרים.</p></div></div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+        <input className="inp" style={{ flex: 1, minWidth: 180 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="למי הקישור? (לא חובה)" />
+        <button className="btn sm" disabled={busy} onClick={create}>{busy ? <span className="spin" /> : 'יצירת קישור'}</button>
+      </div>
+      {made && <div className="row" style={{ marginBottom: 12 }}><div style={{ direction: 'ltr', fontFamily: 'monospace', fontSize: 13, wordBreak: 'break-all', flex: 1 }}>{made}</div>
+        <button className="btn ghost sm" onClick={() => navigator.clipboard.writeText(made).then(() => notify('הועתק'))}>העתקה</button></div>}
+      <div className="rows">
+        {(d?.links || []).map((x) => (
+          <div className="row" key={x.id}>
+            <div className="av">👁️</div>
+            <div><div className="nm">{x.note || 'ללא שם'} <span className={`tag ${st[x.status][1]}`}>{st[x.status][0]}</span></div>
+              <div className="mt">נוצר {timeAgo(x.created_at)}{x.opened_at ? ` · נפתח ${timeAgo(x.opened_at)}` : ''} · {x.hint}…</div></div>
+            {(x.status === 'waiting' || x.status === 'active') && <div className="end"><button className="btn danger sm" onClick={() => revoke(x.id)}>ביטול</button></div>}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -290,7 +384,7 @@ const TABS = [
   ['system', 'מערכת', I.pulse],
 ];
 
-function Dash({ onLogout }) {
+function Dash({ onLogout, readOnly = false }) {
   const [tab, setTab] = useState('overview');
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -326,7 +420,7 @@ function Dash({ onLogout }) {
           ))}
         </nav>
         <div className="foot">
-          <button onClick={onLogout}><Icon d={I.logout} s={16} /> יציאה</button>
+          <button onClick={onLogout}><Icon d={I.logout} s={16} /> {readOnly ? 'סיום צפייה' : 'יציאה'}</button>
         </div>
       </aside>
       <main className="main">
@@ -1584,6 +1678,7 @@ function System({ api, notify }) {
   return (
     <>
       <Head title="מצב המערכת" sub="שגיאות וצריכת ספקים" right={<button className="btn ghost sm" onClick={() => { reloadE(); reloadU(); }}>רענון</button>} />
+      {!isViewer() && <ViewLinks api={api} notify={notify} />}
       <div className="grid cols">
         <div className="card glass">
           <div className="ch"><div><h3>שימוש בספקי AI היום</h3><p>כמה פעמים כל ספק עבד{u ? ` · ${u.geminiKeys || 0} מפתחות Gemini פעילים${u.groq ? ` · ${u.groq} מפתחות Groq` : ''}${u.tts?.keys ? ` · קול Chirp החודש: ${u.tts.chars.map((c, i) => `מפתח ${i + 1}: ${Math.round((c || 0) / 1000)} אלף תווים (${Math.round((u.tts.free || 0) / 1000)} אלף חינם)`).join(', ')}` : ''}${u.tts?.credit?.on ? ` · קרדיט Google Cloud: נוצלו ${u.tts.credit.spentUsd.toFixed(2)}$ מתוך ${u.tts.credit.capUsd}$` : ''}` : ''}</p></div></div>

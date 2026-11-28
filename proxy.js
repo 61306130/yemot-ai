@@ -15,6 +15,18 @@ export function proxy(req) {
   const onAdminHost = host === adminHost;
   const p = req.nextUrl.pathname;
 
+  // צפייה בלבד: בקשה מה-Worker של fixapp.site (עם המפתח הסודי וקוד הקישור). דף הבית = אתר הניהול
+  const viewer = Boolean(req.headers.get('x-view-token')) && Boolean(process.env.PROXY_SECRET) && req.headers.get('x-proxy-key') === process.env.PROXY_SECRET;
+  if (viewer) {
+    if (p === '/api/admin') return NextResponse.next();
+    if (p === '/' || p === '/admin') {
+      const url = req.nextUrl.clone();
+      url.pathname = '/admin';
+      return NextResponse.rewrite(url);
+    }
+    return notFound();
+  }
+
   // ה-API של אתר הניהול - רק מהדומיין של הניהול
   if (p === '/api/admin' || p.startsWith('/api/admin/')) return secret && !onAdminHost ? notFound() : NextResponse.next();
   if (p.startsWith('/api/')) return NextResponse.next();

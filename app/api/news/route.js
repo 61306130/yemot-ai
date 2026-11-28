@@ -51,6 +51,12 @@ async function handle(request) {
       const sy = await import('../../../lib/systems.js');
       return Response.json(await sy.readLinks(p.tok === 'vote' ? process.env.VOTE_YEMOT_TOKEN : process.env.YEMOT_TOKEN));
     }
+    if (p.aidiag === 'viewlink') {
+      const vl = await import('../../../lib/viewlinks.js');
+      if (p.do === 'revoke') { await vl.revokeViewLink(p.id); return Response.json({ ok: true }); }
+      if (p.do === 'list') return Response.json(await vl.listViewLinks());
+      return Response.json(await vl.createViewLink(p.note || 'בדיקה'));
+    }
     if (p.aidiag === 'hosts') {
       const sy = await import('../../../lib/systems.js');
       if (p.do === 'addsearch') return Response.json(await sy.addMainExtension(4, 'search', 'חיפוש בגוגל').catch((e) => ({ error: e.message })));

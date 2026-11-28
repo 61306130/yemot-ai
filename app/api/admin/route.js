@@ -46,7 +46,16 @@ async function body(request) {
   }
 }
 
-async function handle(request, ctx) {
+// בקשה מצופה: מגיעה מה-Worker (עם המפתח הסודי שלו) ועם קוד הקישור
+function viewerToken(request) {
+  const t = request.headers.get('x-view-token') || '';
+  const pk = request.headers.get('x-proxy-key') || '';
+  return t && process.env.PROXY_SECRET && eq(pk, process.env.PROXY_SECRET) ? t : '';
+}
+// גם בקריאה בלבד - לא מריצים בדיקות שעולות כסף / מפעילות דברים
+const VIEW_BLOCKED = new Set(['aitest', 'systems/cf', 'systems/monitor', 'viewlinks']);
+
+async function handle(request, ctx, internal = false) {
   const path = new URL(request.url).searchParams.get('p') || '';
   const method = request.method;
 
@@ -57,10 +66,33 @@ async function handle(request, ctx) {
     return eq(password, PASSWORD) ? json({ ok: true }) : json({ ok: false }, 401);
   }
 
+  // ----- צפייה בלבד (קישור חד-פעמי מ-fixapp.site, דרך ה-Worker) -----
+  const viewToken = viewerToken(request);
+  if (viewToken) {
+    const vl = await import('../../../lib/viewlinks.js');
+    if (path === 'view-open' && method === 'POST') {
+      const r = await vl.openViewLink(viewToken);
+      return r ? json({ ok: true, session: r.session, until: r.until }) : json({ ok: false, error: 'הקישור כבר נוצל או שפג תוקפו' }, 410);
+    }
+    const until = await vl.checkViewSession(viewToken, request.headers.get('x-view-key'));
+    if (!until) return json({ ok: false, error: 'זמן הצפייה הסתיים', expired: true }, 401);
+    if (path === 'view-status') return json({ ok: true, until });
+    if (method !== 'GET' || VIEW_BLOCKED.has(path)) return json({ ok: false, error: 'מצב צפייה בלבד - אי אפשר לשנות כלום' }, 403);
+    const res = await handle(new Request(request.url, { method: 'GET', headers: { 'x-admin-key': PASSWORD } }), ctx, true);
+    const data = await res.json().catch(() => ({}));
+    return json(vl.redact(data), res.status);
+  }
+
   if (!authed(request)) return json({ ok: false, error: 'לא מורשה' }, 401);
 
   try {
     // ----- נתונים -----
+    if (path === 'viewlinks' && method === 'GET') return json({ links: await (await import('../../../lib/viewlinks.js')).listViewLinks() });
+    if (path === 'viewlinks' && method === 'POST') return json(await (await import('../../../lib/viewlinks.js')).createViewLink((await body(request)).note || ''));
+    if (path === 'viewlinks/revoke' && method === 'POST') {
+      await (await import('../../../lib/viewlinks.js')).revokeViewLink((await body(request)).id);
+      return json({ ok: true });
+    }
     if (path === 'overview') return json(await overview());
     if (path === 'systems' && method === 'GET') return json({ systems: await listSystems() });
     if (path === 'systems/status' && method === 'POST') {
