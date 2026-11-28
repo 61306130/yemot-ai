@@ -1,6 +1,6 @@
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 // שלוחת חדשות (ימות פונה לכאן). מקריא מהדורה בקול טבעי, ואפשר להקיש מספר ידיעה בכל רגע.
-import { getBulletin, anyBulletin, refreshBulletin, bulletinText as makeText } from '../../../lib/news.js';
+import { getBulletin, anyBulletin, refreshBulletin, bulletinText as makeText, isNight } from '../../../lib/news.js';
 import { bg } from '../../../lib/bg.js';
 import { say } from '../../../lib/voice.js';
 import { logError } from '../../../lib/store.js';
@@ -196,14 +196,16 @@ async function handle(request) {
   // יש מהדורה (גם אם קצת ישנה) - מקריאים מיד. אם ישנה, בונים חדשה ברקע אחרי התשובה.
   // אין מהדורה בכלל - קודם הודעת המתנה, ומיד אחריה ימות חוזרת לכאן (wait=None) ואז בונים
   let bulletin;
-  const have = await anyBulletin();
+  let have = await anyBulletin();
+  // בלילה לא נבנות מהדורות לבד: אם המהדורה בת יותר משעה - בונים חדשה עכשיו בשביל המאזין (עם הודעת המתנה)
+  if (have && !choice && isNight() && have.ageMs > 60 * 60 * 1000) have = null;
   if (have) {
     bulletin = have.data;
     if (have.stale) bg(() => refreshBulletin().catch((e) => console.error('חדשות ברקע:', e)));
   } else {
     if (!choice && !p.wait) return reply(tapRead([await say(WAIT, { cache: true, voice: NEWS_VOICE })], 'wait', 1));
     try {
-      bulletin = await getBulletin();
+      bulletin = isNight() ? await refreshBulletin() : await getBulletin();
     } catch (err) {
       logError('news', err);
       return reply(`id_list_message=${await say('סליחה, לא ניתן לטעון את החדשות כרגע. נסו שוב בעוד כמה דקות', { cache: true, voice: NEWS_VOICE })}&go_to_folder=/`);
