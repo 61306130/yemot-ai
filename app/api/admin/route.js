@@ -123,8 +123,7 @@ async function handle(request, ctx, internal = false) {
       const { domain } = await body(request);
       const st = await getSettings();
       const off = new Set(Array.isArray(st['systems.domainsOff']) ? st['systems.domainsOff'] : []);
-      off.add(domain);
-      await setSettings({ 'systems.domainsOff': [...off] });
+      if (domain !== 'kav') { off.add(domain); await setSettings({ 'systems.domainsOff': [...off] }); }
       const baseUrl = process.env.PUBLIC_BASE_URL || new URL(request.url).origin;
       return json({ results: await moveOffDomain(domain, { baseUrl }) });
     }

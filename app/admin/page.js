@@ -670,10 +670,12 @@ function Domains({ api, notify }) {
         {d.domains.map((x) => (
           <div className="row" key={x.domain}>
             <div className="av">{x.domain === 'kav' ? '☁️' : '🌐'}</div>
-            <div><div className="nm">{x.domain === 'kav' ? 'הכתובת הרגילה של Cloudflare' : '*.' + x.domain}
+            <div><div className="nm">{x.domain === 'kav' ? 'הכתובת הרגילה של Cloudflare' + (x.on ? '' : ' (לא בשימוש - יש בה 6130)') : '*.' + x.domain}
               {' '}<span className={`tag ${x.live ? 'ok' : 'bad'}`}>{x.live ? 'פעיל' : 'לא עונה'}</span>
               {!x.on && <span className="tag">כבוי למערכות חדשות</span>}</div>
               <div className="mt">{x.systems} מערכות</div></div>
+            {x.domain === 'kav' && x.systems > 0 && <div className="end"><button className="btn danger sm" disabled={!!busy} onClick={() => act('systems/domains/move', { domain: 'kav' }, 'המערכות הועברו', `להעביר את ${x.systems} המערכות מהכתובת של Cloudflare לקידומות על הדומיינים?`)}>
+              {busy === 'systems/domains/movekav' ? <span className="spin" /> : 'העבר לדומיינים'}</button></div>}
             {x.domain !== 'kav' && <div className="end" style={{ display: 'flex', gap: 8 }}>
               <button className="btn ghost sm" onClick={() => act('systems/domains/toggle', { domain: x.domain, on: !x.on }, x.on ? 'הדומיין לא יינתן למערכות חדשות' : 'הדומיין הופעל')}>{x.on ? 'כיבוי' : 'הפעלה'}</button>
               {x.systems > 0 && <button className="btn danger sm" disabled={!!busy} onClick={() => act('systems/domains/move', { domain: x.domain }, 'המערכות הועברו', `להעביר את כל ${x.systems} המערכות מ-${x.domain} לכתובות חדשות על דומיינים אחרים? (למשל אם הדומיין נחסם)`)}>

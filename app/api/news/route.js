@@ -60,6 +60,8 @@ async function handle(request) {
     if (p.aidiag === 'hosts') {
       const sy = await import('../../../lib/systems.js');
       if (p.do === 'addsearch') return Response.json(await sy.addMainExtension(4, 'search', 'חיפוש בגוגל').catch((e) => ({ error: e.message })));
+      if (p.do === 'status') return Response.json({ kavAllowed: sy.kavAllowed(), domains: await sy.domainsStatus() });
+      if (p.do === 'move' && p.domain) return Response.json(await sy.moveOffDomain(p.domain, { baseUrl: process.env.PUBLIC_BASE_URL || new URL(request.url).origin }).catch((e) => ({ error: e.message })));
       if (p.do === 'hidemain') return Response.json(await sy.hideMainLinks().catch((e) => ({ error: e.message })));
       if (p.do === 'test') {
         const { sql } = await import('../../../lib/db.js');
