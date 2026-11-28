@@ -51,6 +51,15 @@ async function handle(request) {
       const sy = await import('../../../lib/systems.js');
       return Response.json(await sy.readLinks(p.tok === 'vote' ? process.env.VOTE_YEMOT_TOKEN : process.env.YEMOT_TOKEN));
     }
+    if (p.aidiag === 'errors') {
+      const { sql } = await import('../../../lib/db.js');
+      return Response.json(await sql`select source, message, created_at from error_log where created_at > now() - interval '26 hours' order by created_at desc limit 400`);
+    }
+    if (p.aidiag === 'cfsub') {
+      const cw = await import('../../../lib/cfworkers.js');
+      if (p.do === 'rename' && p.acc && p.to) return Response.json(await cw.renameSubdomain(p.acc, p.to).catch((e) => ({ error: e.message })));
+      return Response.json({ base: String(process.env.PUBLIC_BASE_URL || '').replace(/^https?:\/\//, ''), accounts: await cw.listWorkers().catch((e) => ({ error: e.message })) });
+    }
     if (p.aidiag === 'viewlink') {
       const vl = await import('../../../lib/viewlinks.js');
       if (p.do === 'revoke') { await vl.revokeViewLink(p.id); return Response.json({ ok: true }); }
