@@ -76,6 +76,17 @@ async function handle(request) {
       const file = await v.say(nw.bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch((e) => ({ error: String(e.message) }));
       return Response.json({ buildMs: t2 - t, voiceMs: Date.now() - t2, file, provider: b.provider, text: nw.bulletinText(b), items: b.items });
     }
+    if (p.aidiag === 'tr') {
+      const ai = await import('../../../lib/ai.js');
+      const t = Date.now();
+      const [A, B] = String(p.pair || 'Hebrew,English').split(',');
+      const sysP = `You are a professional interpreter between ${A} and ${B}. The user's text is in one of these two languages - detect which, and translate it into the other one. ` +
+        'The text is transcribed speech and may contain small transcription errors - translate the intended meaning, natural and spoken-style. ' +
+        'Hebrew output: full spelling (כתיב מלא), no niqqud. Yiddish output: standard Yiddish in Hebrew letters. Return JSON only: {"from":"code","translation":"..."}';
+      const [r, m] = await Promise.all([ai.answer(sysP, [{ role: 'user', text: String(p.q || '') }]), ai.moderate(String(p.q || ''))]);
+      const pk = p.pick ? await ai.quickAnswer('The user said (in Hebrew) which two languages they want to translate between. Return JSON only: {"a":{"he":"","en":"","code":""},"b":{...}}. If only one language was said, the other is Hebrew (code he).', [{ role: 'user', text: String(p.pick) }]) : null;
+      return Response.json({ ms: Date.now() - t, out: r.text, by: r.provider, mod: m, pick: pk?.text });
+    }
     if (p.aidiag === 'transit') {
       const t = Date.now();
       const tr = await import('../transit/route.js');
