@@ -8,7 +8,7 @@ import {
   loadTrip, saveTrip, deleteTrip, listPlaces, savePlace, geocode, planTrip, logSearch,
   buildSteps, nextArrival, arrivalText, hhmm,
 } from '../../../lib/transit.js';
-import { logError } from '../../../lib/store.js';
+import { logError, getSettings } from '../../../lib/store.js';
 import { bg } from '../../../lib/bg.js';
 
 export const dynamic = 'force-dynamic';
@@ -41,10 +41,12 @@ async function handle(request) {
   const n = idx.length ? Math.max(...idx) : 0;
   const input = n ? String(p[`s${n}`]) : null;
   const next = `s${n + 1}`;
+  // אותו קול ואותה מהירות כמו התשובות של בוטי (הקול החדש, מהירות 8)
+  const R = (await getSettings().catch(() => ({})))['voice.answerRate'] ?? 8;
   let dynN = 0; // כמה קבצים משתנים באותה תשובה - כל אחד בשם משלו
   // שם קובץ: מזהה השיחה + זוגיות התור (שלא יתנגש עם התור הקודם) + מספר הקובץ בתשובה
-  const dyn = (text) => say(text, { name: callFileName(callId, n) + String(dynN++ % 10) }); // טקסט משתנה
-  const fixed = (text) => say(text, { cache: true }); // טקסט קבוע
+  const dyn = (text) => say(text, { name: callFileName(callId, n) + String(dynN++ % 10), rate: R }); // טקסט משתנה
+  const fixed = (text) => say(text, { cache: true, rate: R }); // טקסט קבוע
 
   try {
     let trip = (await loadTrip(phone)) || {};
