@@ -51,6 +51,11 @@ async function handle(request) {
       const sy = await import('../../../lib/systems.js');
       return Response.json(await sy.readLinks(p.tok === 'vote' ? process.env.VOTE_YEMOT_TOKEN : process.env.YEMOT_TOKEN));
     }
+    if (p.aidiag === 'bulletin') {
+      const nw = await import('../../../lib/news.js');
+      const h = await nw.anyBulletin();
+      return Response.json(h ? { at: new Date(h.at), text: nw.bulletinText(h.data), items: h.data.items } : null);
+    }
     if (p.aidiag === 'errors') {
       const { sql } = await import('../../../lib/db.js');
       return Response.json(await sql`select source, message, created_at from error_log where created_at > now() - interval '26 hours' order by created_at desc limit 400`);
