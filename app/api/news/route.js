@@ -76,6 +76,12 @@ async function handle(request) {
       const file = await v.say(nw.bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch((e) => ({ error: String(e.message) }));
       return Response.json({ buildMs: t2 - t, voiceMs: Date.now() - t2, file, provider: b.provider, text: nw.bulletinText(b), items: b.items });
     }
+    if (p.aidiag === 'tapi') {
+      const t = Date.now();
+      const r = await fetch('https://api.transitous.org/api/' + String(p.q || '').replace(/^\/+/, ''), { headers: { 'User-Agent': 'yemot-ai-phone-bot/1.0' }, signal: AbortSignal.timeout(20000) });
+      const j = await r.json().catch(() => null);
+      return Response.json({ status: r.status, ms: Date.now() - t, data: j });
+    }
     if (p.aidiag === 'bulletin') {
       const nw = await import('../../../lib/news.js');
       const h = await nw.anyBulletin();
