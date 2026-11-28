@@ -7,7 +7,7 @@ import { getSettings } from '../../../lib/store.js';
 import { runPendingOps } from '../../../lib/ops.js';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 function allowed(request) {
   const proxy = process.env.PROXY_SECRET;
