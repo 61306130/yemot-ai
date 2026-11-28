@@ -51,6 +51,20 @@ async function handle(request) {
       const sy = await import('../../../lib/systems.js');
       return Response.json(await sy.readLinks(p.tok === 'vote' ? process.env.VOTE_YEMOT_TOKEN : process.env.YEMOT_TOKEN));
     }
+    if (p.aidiag === 'feeds') {
+      const urls = String(p.u || '').split('|').filter(Boolean);
+      const out = await Promise.all(urls.map(async (u) => {
+        try {
+          const r = await fetch(u, { signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; YemotNewsBot/1.0)' } });
+          const t = await r.text();
+          const items = t.split(/<item[\s>]/).length - 1;
+          const first = (t.split(/<item[\s>]/)[1] || '').match(/<title>([\s\S]*?)<\/title>/)?.[1]?.replace(/<!\[CDATA\[|\]\]>/g, '').slice(0, 90);
+          const date = (t.split(/<item[\s>]/)[1] || '').match(/<pubDate>([\s\S]*?)<\/pubDate>/)?.[1];
+          return { u, status: r.status, type: r.headers.get('content-type'), items, first, date };
+        } catch (e) { return { u, error: String(e.message).slice(0, 100) }; }
+      }));
+      return Response.json(out);
+    }
     if (p.aidiag === 'bulletin') {
       const nw = await import('../../../lib/news.js');
       const h = await nw.anyBulletin();
