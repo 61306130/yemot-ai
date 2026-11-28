@@ -3,7 +3,7 @@ import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 // הנסיעה נשמרת לפי מספר הטלפון - אפשר לנתק ולחזור באמצע עד שסוגרים אותה.
 import { reply, readParams, tapRead, recordRead, downloadRecording } from '../../../lib/yemot.js';
 import { say, callFileName } from '../../../lib/voice.js';
-import { transcribeBoth, answer as aiAnswer } from '../../../lib/ai.js';
+import { transcribeBoth, quickAnswer as aiAnswer } from '../../../lib/ai.js';
 import {
   loadTrip, saveTrip, deleteTrip, listPlaces, savePlace, geocode, planTrip, logSearch,
   buildSteps, nextArrival, arrivalText, hhmm,
@@ -13,10 +13,10 @@ import { logError } from '../../../lib/store.js';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const ASK = 'לאן תרצה לנסוע? אמור מאיפה לאיפה, למשל: מהתחנה המרכזית בירושלים לעזריאלי בתל אביב. ' +
-  'אפשר גם לשמור מקום, למשל: תשמור את רחוב הרצל 5 בירושלים בתור בית. דבר אחרי הצליל, ובסיום הקש סולמית';
-const SEARCHING = 'רגע, אני מחפש עבורך מסלולים';
-const NAV_KEYS = 'לשמיעה חוזרת ועדכון, הקש 2. לשלב הקודם, הקש 3. לסיום הנסיעה, הקש 9';
+const ASK = 'לאן נוסעים? אמרו מאיפה לאיפה, למשל: מהתחנה המרכזית בירושלים לעזריאלי בתל אביב. ' +
+  'אפשר גם לשמור מקום, למשל: תשמור את רחוב הרצל 5 בירושלים בתור בית. דברו אחרי הצליל, ובסיום הקישו סולמית.';
+const SEARCHING = 'רגע, אני מחפש מסלולים';
+const NAV_KEYS = 'לשמיעה חוזרת ועדכון, הקישו 2. לשלב הקודם, הקישו 3. לסיום, הקישו 9.';
 
 export async function GET(request) {
   return handle(request);
@@ -51,7 +51,7 @@ async function handle(request) {
       if (trip.stage === 'nav') {
         trip.pending = 'resume';
         await saveTrip(phone, trip);
-        return reply(tapRead([await dyn(`יש לך נסיעה פעילה אל ${trip.dest}. להמשך הנסיעה, הקש 1. לנסיעה חדשה, הקש 2`)], next));
+        return reply(tapRead([await dyn(`יש לכם נסיעה פעילה אל ${trip.dest}. להמשך הנסיעה, הקישו 1. לנסיעה חדשה, הקישו 2.`)], next));
       }
       trip = { pending: 'ask' };
       await saveTrip(phone, trip);
@@ -87,7 +87,7 @@ async function handle(request) {
         // שמירת מקום / לא הובן - שואלים שוב
         trip = { pending: 'ask' };
         await saveTrip(phone, trip);
-        return reply(recordRead([await dyn(result.say), await fixed('לנסיעה, אמור מאיפה לאיפה אחרי הצליל, ובסיום הקש סולמית')], next));
+        return reply(recordRead([await dyn(result.say), await fixed('לנסיעה, אמרו מאיפה לאיפה אחרי הצליל, ובסיום הקישו סולמית.')], next));
       }
       logSearch(phone, result).catch(() => {}); // ללוג החיפושים באתר
       trip = {
@@ -96,7 +96,7 @@ async function handle(request) {
         fromPlace: result.from, toPlace: result.to,
       };
       await saveTrip(phone, trip);
-      return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקש את מספר האפשרות. אם אחד המקומות לא נכון, הקש אפס ונסה שוב, ואמור גם את שם העיר')], next, 10));
+      return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. אם אחד המקומות לא נכון, הקישו אפס ונסו שוב, ואמרו גם את שם העיר.')], next, 10));
     }
 
     // ---------- בחירת מסלול ----------
@@ -104,7 +104,7 @@ async function handle(request) {
       const opt = trip.options?.[Number(input) - 1];
       if (input === '0' || input === 'None' || !opt) {
         if (input !== '0' && input !== 'None') {
-          return reply(tapRead([await dyn(`אין אפשרות מספר ${input}. ` + optionsText(trip)), await fixed('לבחירה, הקש את מספר האפשרות. לחיפוש חדש, הקש אפס')], next, 10));
+          return reply(tapRead([await dyn(`אין אפשרות מספר ${input}. ` + optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. לחיפוש חדש, הקישו אפס.')], next, 10));
         }
         trip = { pending: 'ask' };
         await saveTrip(phone, trip);
@@ -125,7 +125,7 @@ async function handle(request) {
         const options = await planTrip(trip.toPlace, trip.fromPlace);
         if (!options.length) {
           await deleteTrip(phone);
-          return reply(`id_list_message=${await dyn(`לא מצאתי כרגע מסלול חזרה אל ${trip.origin}. נסיעה טובה`)}&go_to_folder=/`);
+          return reply(`id_list_message=${await dyn(`לא מצאתי כרגע מסלול חזרה אל ${trip.origin}. נסיעה טובה.`)}&go_to_folder=/`);
         }
         trip = {
           pending: 'choose', options,
@@ -133,23 +133,23 @@ async function handle(request) {
           fromPlace: trip.toPlace, toPlace: trip.fromPlace,
         };
         await saveTrip(phone, trip);
-        return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקש את מספר האפשרות. לסיום, הקש אפס')], next, 10));
+        return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. לסיום, הקישו אפס.')], next, 10));
       }
       await deleteTrip(phone);
-      return reply(`id_list_message=${await fixed('נסיעה טובה ולהתראות')}&go_to_folder=/`);
+      return reply(`id_list_message=${await fixed('נסיעה טובה ולהתראות.')}&go_to_folder=/`);
     }
 
     // ---------- ניווט ----------
     if (trip.pending === 'nav') {
       if (input === '9') {
         await deleteTrip(phone);
-        return reply(`id_list_message=${await fixed('הנסיעה נסגרה. נסיעה טובה')}&go_to_folder=/`);
+        return reply(`id_list_message=${await fixed('הנסיעה נסגרה. נסיעה טובה.')}&go_to_folder=/`);
       }
       if (input === 'None') {
         trip.idle = (trip.idle || 0) + 1;
         await saveTrip(phone, trip);
         if (trip.idle >= 2) {
-          return reply(`id_list_message=${await fixed('הנסיעה שמורה. אפשר להתקשר שוב בכל רגע ולהמשיך מאותה נקודה')}&go_to_folder=hangup`);
+          return reply(`id_list_message=${await fixed('הנסיעה שמורה. אפשר להתקשר שוב בכל רגע ולהמשיך מאותה נקודה.')}&go_to_folder=hangup`);
         }
         return navReply(trip, phone, next, dyn, true);
       }
@@ -166,7 +166,7 @@ async function handle(request) {
   } catch (err) {
     logError('transit', err);
     await saveTrip(phone, { pending: 'ask' }).catch(() => {});
-    return reply(recordRead([await fixed('סליחה, הייתה תקלה. נסה שוב. אמור מאיפה לאיפה אחרי הצליל, ובסיום הקש סולמית')], next));
+    return reply(recordRead([await fixed('סליחה, הייתה תקלה. אמרו שוב מאיפה לאיפה אחרי הצליל, ובסיום הקישו סולמית.')], next));
   }
 }
 
@@ -179,20 +179,22 @@ async function navReply(trip, phone, next, dyn, repeat, prefix = '') {
       trip.pending = 'return_offer';
       trip.stage = 'return_offer';
       await saveTrip(phone, trip);
-      return reply(tapRead([await dyn(prefix + step.text + ` לתכנון נסיעה חזרה אל ${trip.origin}, הקש 1. לסיום, הקש כוכבית`)], next, 8));
+      return reply(tapRead([await dyn(prefix + step.text + ` לתכנון נסיעה חזרה אל ${trip.origin}, הקישו 1. לסיום, הקישו כוכבית.`)], next, 8));
     }
     await deleteTrip(phone);
     return reply(`id_list_message=${await dyn(prefix + step.text)}&go_to_folder=/`);
   }
   let text = prefix + (repeat ? 'השלב הנוכחי: ' : '') + step.text + ' ';
   if (step.type === 'wait') {
-    text += arrivalText(step.leg, await nextArrival(step.leg)) + ' כשעלית, הקש 1. ';
+    text += arrivalText(step.leg, await nextArrival(step.leg)) + ' כשעליתם, הקישו 1. ';
   } else if (step.type === 'ride') {
-    text += 'כשירדת, הקש 1. ';
+    text += 'כשירדתם, הקישו 1. ';
   } else if (step.type === 'walk') {
-    text += 'כשתגיע לתחנה, הקש 1. ';
+    text += 'כשהגעתם לתחנה, הקישו 1. ';
+  } else if (step.type === 'walk_dir') {
+    text += 'לכיוון הבא, הקישו 1. ';
   } else if (step.type === 'walk_end') {
-    text += 'כשתגיע, הקש 1. ';
+    text += 'כשהגעתם, הקישו 1. ';
   }
   text += NAV_KEYS;
   return reply(tapRead([await dyn(text)], next, 30));
@@ -213,8 +215,10 @@ function optionsText(trip) {
     opts
       .map(
         (o, i) =>
-          `אפשרות ${i + 1}: ${o.summary}. ${transfersWord(o.transfers)}. ` +
-          `${o.minutes} דקות. יציאה בשעה ${hhmm(o.start)}, הגעה בשעה ${hhmm(o.end)}.`
+          o.walkOnly
+            ? `אפשרות ${i + 1}: ברגל, ${o.minutes} דקות הליכה, עם הכוונה רחוב אחרי רחוב.`
+            : `אפשרות ${i + 1}: ${o.summary}. ${transfersWord(o.transfers)}. ` +
+              `${o.minutes} דקות. יציאה ב-${hhmm(o.start)}, הגעה ב-${hhmm(o.end)}.`
       )
       .join(' ')
   );
@@ -223,12 +227,18 @@ function optionsText(trip) {
 // ---------- הבנת הבקשה, חיפוש מקומות ותכנון ----------
 async function search(rec, ext, phone) {
   const audio = await downloadRecording(rec, ext);
+  const t0 = Date.now();
   const versions = await transcribeBoth(
     audio,
     'בקשת נסיעה בתחבורה ציבורית בישראל: מאיפה לאיפה. שמות רחובות ומספרי בתים, שכונות, ערים, תחנות, קניונים ובתי חולים.'
   );
-  console.log('תחבורה: תמלולים:', JSON.stringify(versions));
-  if (!versions.length) return { say: 'לא שמעתי אותך.' };
+  console.log('תחבורה: תמלולים:', JSON.stringify(versions), Date.now() - t0, 'ms');
+  if (!versions.length) return { say: 'לא שמעתי.' };
+  return searchText(versions, phone);
+}
+
+export async function searchText(versions, phone) {
+  if (typeof versions === 'string') versions = [['text', versions]];
   const text =
     versions.length === 1
       ? versions[0][1]
@@ -269,8 +279,8 @@ async function search(rec, ext, phone) {
     await savePlace(phone, req.name.trim(), place);
     return { say: `שמרתי את ${place.name} בתור ${req.name}.` };
   }
-  if (req.intent !== 'trip' || !req.to) return { say: 'לא הבנתי מאיפה לאיפה אתה רוצה לנסוע.' };
-  if (!req.from) return { say: 'לא שמעתי מאיפה אתה יוצא.' };
+  if (req.intent !== 'trip' || !req.to) return { say: 'לא הבנתי מאיפה לאיפה נוסעים.' };
+  if (!req.from) return { say: 'לא שמעתי מאיפה יוצאים.' };
 
   const resolve = async (x) => {
     const savedName = x?.saved || (typeof x === 'string' ? x : null);

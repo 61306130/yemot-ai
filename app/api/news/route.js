@@ -76,6 +76,16 @@ async function handle(request) {
       const file = await v.say(nw.bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch((e) => ({ error: String(e.message) }));
       return Response.json({ buildMs: t2 - t, voiceMs: Date.now() - t2, file, provider: b.provider, text: nw.bulletinText(b), items: b.items });
     }
+    if (p.aidiag === 'transit') {
+      const t = Date.now();
+      const tr = await import('../transit/route.js');
+      const r = await tr.searchText(String(p.q || ''), 'diag').catch((e) => ({ error: String(e.message) }));
+      const tl = await import('../../../lib/transit.js');
+      const pick = r.options?.[Number(p.pick || 1) - 1];
+      return Response.json({ ms: Date.now() - t, from: r.from, to: r.to, say: r.say, error: r.error,
+        options: r.options?.map((o) => ({ summary: o.summary, minutes: o.minutes, walkOnly: !!o.walkOnly, transfers: o.transfers })),
+        steps: pick ? tl.buildSteps(pick, r.to.name).map((x) => x.text) : null });
+    }
     if (p.aidiag === 'tapi') {
       const t = Date.now();
       const r = await fetch('https://api.transitous.org/api/' + String(p.q || '').replace(/^\/+/, ''), { headers: { 'User-Agent': 'yemot-ai-phone-bot/1.0' }, signal: AbortSignal.timeout(20000) });
