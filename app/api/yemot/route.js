@@ -388,7 +388,7 @@ async function handle(request, { mode = '' } = {}) {
     const BASE = SYSTEM_PROMPT + NIQQUD + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '');
     const searchOn = st['bot.search'] !== false;
-    const forceSearch = SEARCH || (searchOn && MUST_SEARCH.test(transcript));
+    const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));
     let { text: answer, provider: aiBy } = forceSearch
       ? { text: 'SEARCH', provider: 'ניתוב ישיר לחיפוש' }
       : await aiAnswer(
