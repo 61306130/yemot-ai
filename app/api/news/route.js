@@ -66,6 +66,16 @@ async function handle(request) {
       }));
       return Response.json(out);
     }
+    if (p.aidiag === 'newsbuild') {
+      const nw = await import('../../../lib/news.js');
+      const t = Date.now();
+      const b = await nw.refreshBulletin().catch((e) => ({ error: String(e.message) }));
+      if (b.error) return Response.json(b);
+      const v = await import('../../../lib/voice.js');
+      const t2 = Date.now();
+      const file = await v.say(nw.bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch((e) => ({ error: String(e.message) }));
+      return Response.json({ buildMs: t2 - t, voiceMs: Date.now() - t2, file, provider: b.provider, text: nw.bulletinText(b), items: b.items });
+    }
     if (p.aidiag === 'bulletin') {
       const nw = await import('../../../lib/news.js');
       const h = await nw.anyBulletin();
