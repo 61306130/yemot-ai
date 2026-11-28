@@ -140,6 +140,7 @@ async function handle(request) {
       const v = await import('../../../lib/voice.js');
       return Response.json(await v.regenAll({ budgetMs: 45000, before: p.before || null }));
     }
+    if (p.aidiag === 'maps') return Response.json(await ai.mapsProbe(p.q || undefined));
     if (p.aidiag === 'bot') {
       const v = await import('../../../lib/voice.js');
       const { getSettings } = await import('../../../lib/store.js');
