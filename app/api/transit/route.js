@@ -9,6 +9,7 @@ import {
   buildSteps, nextArrival, arrivalText, hhmm,
 } from '../../../lib/transit.js';
 import { logError } from '../../../lib/store.js';
+import { bg } from '../../../lib/bg.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -40,7 +41,9 @@ async function handle(request) {
   const n = idx.length ? Math.max(...idx) : 0;
   const input = n ? String(p[`s${n}`]) : null;
   const next = `s${n + 1}`;
-  const dyn = (text) => say(text, { name: callFileName(callId, n) }); // טקסט משתנה
+  let dynN = 0; // כמה קבצים משתנים באותה תשובה - כל אחד בשם משלו
+  // שם קובץ: מזהה השיחה + זוגיות התור (שלא יתנגש עם התור הקודם) + מספר הקובץ בתשובה
+  const dyn = (text) => say(text, { name: callFileName(callId, n) + String(dynN++ % 10) }); // טקסט משתנה
   const fixed = (text) => say(text, { cache: true }); // טקסט קבוע
 
   try {
@@ -65,7 +68,7 @@ async function handle(request) {
         trip.pending = 'nav';
         trip.idle = 0;
         await saveTrip(phone, trip);
-        return navReply(trip, phone, next, dyn, true);
+        return navReply(trip, phone, next, dyn, true, '', fixed);
       }
       trip = { pending: 'ask' };
       await saveTrip(phone, trip);
@@ -116,7 +119,8 @@ async function handle(request) {
         steps: buildSteps(opt, trip.dest), step: 0, idle: 0,
       };
       await saveTrip(phone, trip);
-      return navReply(trip, phone, next, dyn, false, `בחרת: ${opt.summary}. `);
+      prewarm(trip.steps, fixed);
+      return navReply(trip, phone, next, dyn, false, `בחרתם: ${opt.walkOnly ? 'ברגל' : opt.summary}. `, fixed);
     }
 
     // ---------- הצעת נסיעה חזרה (אחרי שהגענו) ----------
@@ -151,13 +155,13 @@ async function handle(request) {
         if (trip.idle >= 2) {
           return reply(`id_list_message=${await fixed('הנסיעה שמורה. אפשר להתקשר שוב בכל רגע ולהמשיך מאותה נקודה.')}&go_to_folder=hangup`);
         }
-        return navReply(trip, phone, next, dyn, true);
+        return navReply(trip, phone, next, dyn, true, '', fixed);
       }
       trip.idle = 0;
       if (input === '1') trip.step = Math.min(trip.step + 1, trip.steps.length - 1);
       if (input === '3') trip.step = Math.max(trip.step - 1, 0);
       await saveTrip(phone, trip);
-      return navReply(trip, phone, next, dyn, input === '2');
+      return navReply(trip, phone, next, dyn, input === '2', '', fixed);
     }
 
     // מצב לא צפוי - מתחילים מחדש
@@ -171,7 +175,23 @@ async function handle(request) {
 }
 
 // ---------- הקראת השלב הנוכחי ----------
-async function navReply(trip, phone, next, dyn, repeat, prefix = '') {
+// כל שלב מורכב מקבצים: טקסט השלב והמקשים - קבועים ונשמרים מראש (מיידי), ורק זמן ההגעה של הקו נוצר בזמן אמת
+const KEYS_TEXT = {
+  wait: 'כשעליתם, הקישו 1. ' + NAV_KEYS,
+  ride: 'כשירדתם, הקישו 1. ' + NAV_KEYS,
+  walk: 'כשהגעתם לתחנה, הקישו 1. ' + NAV_KEYS,
+  walk_dir: 'לכיוון הבא, הקישו 1. ' + NAV_KEYS,
+  walk_end: 'כשהגעתם, הקישו 1. ' + NAV_KEYS,
+};
+// יצירת הקול של כל השלבים מראש, ברקע - כדי שהמעבר בין השלבים יהיה מיידי
+function prewarm(steps, fixed) {
+  const texts = [...new Set([...steps.map((x) => x.text), ...Object.values(KEYS_TEXT), 'השלב הנוכחי:'])];
+  bg(async () => {
+    for (let i = 0; i < texts.length; i += 4) await Promise.all(texts.slice(i, i + 4).map((t) => fixed(t).catch(() => {})));
+  });
+}
+
+async function navReply(trip, phone, next, dyn, repeat, prefix = '', fixed = (t) => dyn(t)) {
   const step = trip.steps[trip.step];
   if (step.type === 'arrived') {
     // הגענו - מציעים נסיעה חזרה במקום פשוט לסיים
@@ -184,20 +204,13 @@ async function navReply(trip, phone, next, dyn, repeat, prefix = '') {
     await deleteTrip(phone);
     return reply(`id_list_message=${await dyn(prefix + step.text)}&go_to_folder=/`);
   }
-  let text = prefix + (repeat ? 'השלב הנוכחי: ' : '') + step.text + ' ';
-  if (step.type === 'wait') {
-    text += arrivalText(step.leg, await nextArrival(step.leg)) + ' כשעליתם, הקישו 1. ';
-  } else if (step.type === 'ride') {
-    text += 'כשירדתם, הקישו 1. ';
-  } else if (step.type === 'walk') {
-    text += 'כשהגעתם לתחנה, הקישו 1. ';
-  } else if (step.type === 'walk_dir') {
-    text += 'לכיוון הבא, הקישו 1. ';
-  } else if (step.type === 'walk_end') {
-    text += 'כשהגעתם, הקישו 1. ';
-  }
-  text += NAV_KEYS;
-  return reply(tapRead([await dyn(text)], next, 30));
+  const files = [];
+  if (prefix) files.push(dyn(prefix));
+  if (repeat) files.push(fixed('השלב הנוכחי:'));
+  files.push(fixed(step.text));
+  if (step.type === 'wait') files.push(nextArrival(step.leg).then((a) => dyn(arrivalText(step.leg, a))));
+  files.push(fixed(KEYS_TEXT[step.type] || NAV_KEYS));
+  return reply(tapRead(await Promise.all(files), next, 30));
 }
 
 function transfersWord(t) {
