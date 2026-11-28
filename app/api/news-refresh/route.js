@@ -3,6 +3,7 @@
 import { refreshBulletin, bulletinText } from '../../../lib/news.js';
 import { say } from '../../../lib/voice.js';
 import { getSettings } from '../../../lib/store.js';
+import { runPendingOps } from '../../../lib/ops.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -23,7 +24,8 @@ export async function GET(request) {
     // לא בקול Chirp - שם כל הקראה עולה מהמכסה, אז מקריאים רק כשמישהו באמת מאזין
     const st = await getSettings().catch(() => ({}));
     await say(bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch(() => {}); // מקליטים מראש בקול של מייקרוסופט (כמו בשלוחה)
-    return Response.json({ ok: true, items: b.items.length, createdAt: b.createdAt });
+    const ops = await runPendingOps().catch(() => []);
+    return Response.json({ ok: true, items: b.items.length, createdAt: b.createdAt, ops });
   } catch (e) {
     console.error('news-refresh:', e);
     return Response.json({ ok: false, error: String(e?.message || e).slice(0, 200) }, { status: 500 });
