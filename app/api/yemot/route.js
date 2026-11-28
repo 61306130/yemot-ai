@@ -6,7 +6,7 @@ import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../l
 import { aiPrefs, transcribe, answer as aiAnswer, searchAnswer, moderate } from '../../../lib/ai.js';
 import { say, callFileName, plainTts } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
-import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor } from '../../../lib/filter.js';
+import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
@@ -363,8 +363,9 @@ async function handle(request, { mode = '' } = {}) {
     const FLT0 = filterSettings(st);
     const FLT = exempt ? { ...FLT0, on: false, smart: false, words: [] } : FLT0;
     const blockNow = async (why, cat = '') => {
-      logError('filter', `${why} · ${phone} · ${transcript.slice(0, 200)}`);
-      const n2 = await addStrike(phone);
+      const soft = SOFT_CATS.has(cat); // מדיה / לא מובן - בלי פסילה
+      logError('filter', `${why}${soft ? ' (בלי פסילה)' : ''} · ${phone} · ${transcript.slice(0, 200)}`);
+      const n2 = soft ? 0 : await addStrike(phone);
       if (n2 >= STRIKES_PER_DAY) return reply(`id_list_message=${await say(LOCKED_REPLY, { cache: true })}&go_to_folder=/`);
       const msgs = await Promise.all([
         say(replyFor(cat, FLT), { cache: true }),
@@ -439,7 +440,7 @@ async function handle(request, { mode = '' } = {}) {
       if (badA) { logError('filter', `תשובה נחסמה במילה (${badA}) · ${phone} · ${transcript.slice(0, 120)}`); answer = FLT.reply; }
       else if (FLT.smart) {
         const a = await moderate(`שאלה: ${transcript}\nתשובה: ${answer}`).catch(() => ({ ok: null }));
-        if (a.ok === false) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); addStrike(phone); }
+        if (a.ok === false) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
       }
     }
     if (FLT.on && answer.includes(FLT.reply.slice(0, 20))) logError('filter', `ה-AI סירב · ${phone} · ${transcript.slice(0, 200)}`);
