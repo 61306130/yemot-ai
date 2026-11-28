@@ -1,6 +1,7 @@
 // בניית מהדורת חדשות ברקע, פעם בשעה (בלילה רק לפי בקשה). נקרא כל חצי שעה מטריגר מתוזמן של Cloudflare (proxy/worker.js),
 // עם הכותרת x-proxy-key. אפשר גם מ-Vercel Cron (CRON_SECRET).
-import { refreshBulletin, bulletinText, isNight, israelNow } from '../../../lib/news.js';
+import { refreshBulletin, bulletinText, isNight, israelNow, anyBulletin } from '../../../lib/news.js';
+import { holyState } from '../../../lib/shabbat.js';
 import { say } from '../../../lib/voice.js';
 import { getSettings } from '../../../lib/store.js';
 import { runPendingOps } from '../../../lib/ops.js';
@@ -22,9 +23,13 @@ export async function GET(request) {
     // מהדורה פעם בשעה (הטריגר רץ כל חצי שעה - בחצי השעה השנייה רק הפעולות החד-פעמיות). בלילה - רק לפי בקשה
     const force = new URL(request.url).searchParams.get('force') === '1';
     const { minute } = israelNow();
-    if (!force && (isNight() || minute >= 30)) {
+    const holy = (await holyState()).holy;
+    // בחצי השעה בונים רק אם המהדורה ישנה מאוד (למשל מיד אחרי צאת השבת)
+    const age = (await anyBulletin().catch(() => null))?.ageMs ?? Infinity;
+    const skip = holy ? 'shabbat' : isNight() ? 'night' : minute >= 30 && age < 90 * 60e3 ? 'half-hour' : null;
+    if (!force && skip) {
       const ops = await runPendingOps().catch(() => []);
-      return Response.json({ ok: true, skipped: isNight() ? 'night' : 'half-hour', ops });
+      return Response.json({ ok: true, skipped: skip, ops });
     }
     const b = await refreshBulletin();
     // הכנת הקול מראש במערכת הראשית, כדי שהמתקשר הראשון לא יחכה.

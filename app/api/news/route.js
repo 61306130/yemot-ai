@@ -1,6 +1,7 @@
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 // שלוחת חדשות (ימות פונה לכאן). מקריא מהדורה בקול טבעי, ואפשר להקיש מספר ידיעה בכל רגע.
 import { getBulletin, anyBulletin, refreshBulletin, bulletinText as makeText, isNight } from '../../../lib/news.js';
+import { holyState } from '../../../lib/shabbat.js';
 import { bg } from '../../../lib/bg.js';
 import { say } from '../../../lib/voice.js';
 import { logError } from '../../../lib/store.js';
@@ -24,8 +25,8 @@ function tapRead(msgs, name, secWait = 8) {
   return `read=${msgs.filter(Boolean).join('.')}=${ops.join(',')}`;
 }
 
-const MENU = 'לפרטים על ידיעה, הקש את מספרה. לשמיעה חוזרת של המהדורה, הקש אפס';
-const MENU_AFTER_ITEM = 'לידיעה אחרת, הקש את מספרה. לשמיעה חוזרת של המהדורה, הקש אפס';
+const MENU = 'לפרטים על ידיעה, הקישו את מספרה. לשמיעה חוזרת של המהדורה, הקישו אפס.';
+const MENU_AFTER_ITEM = 'לידיעה אחרת, הקישו את מספרה. לשמיעה חוזרת של המהדורה, הקישו אפס.';
 const WAIT = 'אנא המתינו, בזמן שאנו מכינים עבורכם את המהדורה';
 
 async function handle(request) {
@@ -216,11 +217,13 @@ async function handle(request) {
   // אין מהדורה בכלל - קודם הודעת המתנה, ומיד אחריה ימות חוזרת לכאן (wait=None) ואז בונים
   let bulletin;
   let have = await anyBulletin();
+  // בשבת ובחג לא בונים מהדורות בכלל - משמיעים את האחרונה שיש
+  const holy = have ? (await holyState()).holy : false;
   // בלילה לא נבנות מהדורות לבד: אם המהדורה בת יותר משעה - בונים חדשה עכשיו בשביל המאזין (עם הודעת המתנה)
-  if (have && !choice && isNight() && have.ageMs > 60 * 60 * 1000) have = null;
+  if (have && !holy && !choice && isNight() && have.ageMs > 60 * 60 * 1000) have = null;
   if (have) {
     bulletin = have.data;
-    if (have.stale) bg(() => refreshBulletin().catch((e) => console.error('חדשות ברקע:', e)));
+    if (have.stale && !holy) bg(() => refreshBulletin().catch((e) => console.error('חדשות ברקע:', e)));
   } else {
     if (!choice && !p.wait) return reply(tapRead([await say(WAIT, { cache: true, voice: NEWS_VOICE })], 'wait', 1));
     try {
