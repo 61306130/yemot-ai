@@ -308,7 +308,7 @@ function ViewLinks({ api, notify }) {
   return (
     <div className="card glass" style={{ marginBottom: 16 }}>
       <div className="ch"><div><h3>קישור צפייה חד-פעמי</h3>
-        <p>קישור על fixapp.site שנפתח פעם אחת בלבד (עד 24 שעות מהיצירה), ונותן שעה של צפייה באתר בלי אפשרות לשנות כלום. סיסמאות וקישורים נסתרים מוסתרים.</p></div></div>
+        <p>קישור על fixapp.site שנפתח פעם אחת בלבד (עד 24 שעות מהיצירה), ונותן שעה של צפייה באתר בלי אפשרות לשנות כלום. הצופה רואה גם את הסיסמאות של המערכות; טוקנים וקישורים נסתרים מוסתרים.</p></div></div>
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
         <input className="inp" style={{ flex: 1, minWidth: 180 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="למי הקישור? (לא חובה)" />
         <button className="btn sm" disabled={busy} onClick={create}>{busy ? <span className="spin" /> : 'יצירת קישור'}</button>
