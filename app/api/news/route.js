@@ -1,3 +1,4 @@
+import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 // שלוחת חדשות (ימות פונה לכאן). מקריא מהדורה בקול טבעי, ואפשר להקיש מספר ידיעה בכל רגע.
 import { getBulletin, anyBulletin, refreshBulletin, bulletinText as makeText, isNight } from '../../../lib/news.js';
@@ -242,6 +243,8 @@ async function handle(request) {
   const sys = await resolveSystem(p, request).catch(() => ({}));
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
+  trackEntry(p, request, sys);
+  if (p.hangup !== 'yes' && (await isBlocked(p.ApiPhone))) return reply(BLOCKED_REPLY);
 
   const sels = Object.keys(p)
     .filter((k) => /^sel\d+$/.test(k))

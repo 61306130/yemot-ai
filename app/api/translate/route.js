@@ -9,6 +9,7 @@ import { say } from '../../../lib/voice.js';
 import { transcribeAny, transcribe, answer, quickAnswer, moderate } from '../../../lib/ai.js';
 import { loadState, saveState, logError, getSettings } from '../../../lib/store.js';
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
+import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 import { hasDb, sql } from '../../../lib/db.js';
 
 export const dynamic = 'force-dynamic';
@@ -61,6 +62,8 @@ async function handle(request) {
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
   if (p.hangup === 'yes') return reply('', 'תרגומון');
+  trackEntry(p, request, sys);
+  if (await isBlocked(p.ApiPhone)) return reply(BLOCKED_REPLY);
   const callId = p.ApiCallId || 'x';
   const phone = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : '';
   const key = `tr-${callId}`;

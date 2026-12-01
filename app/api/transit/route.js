@@ -1,4 +1,5 @@
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
+import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 // שלוחת תחבורה ציבורית (4): אומרים מאיפה לאיפה, בוחרים מסלול, והמערכת מלווה שלב אחר שלב.
 // הנסיעה נשמרת לפי מספר הטלפון - אפשר לנתק ולחזור באמצע עד שסוגרים אותה.
 import { reply, readParams, tapRead, recordRead, downloadRecording } from '../../../lib/yemot.js';
@@ -33,6 +34,8 @@ async function handle(request) {
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
   if (p.hangup === 'yes') return reply('', 'תחבורה');
+  trackEntry(p, request, sys);
+  if (await isBlocked(p.ApiPhone)) return reply(BLOCKED_REPLY);
   const callId = p.ApiCallId || 'x';
   const phone = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : `hidden-${callId}`;
 

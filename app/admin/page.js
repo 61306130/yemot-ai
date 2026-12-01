@@ -268,6 +268,37 @@ export default function Admin() {
   );
 }
 
+/* ---------------- יומן הגעה ---------------- */
+const SERVICE_NAMES = { yemot: 'בוטי', search: 'חנויות ועסקים', news: 'חדשות', transit: 'תחבורה', translate: 'תרגומון', vote: 'הצבעה', setup: 'פתיחת מערכת' };
+function EntryLog({ entries }) {
+  const [open, setOpen] = useState(false);
+  if (!entries.length) return null;
+  // סיכום: דרך אילו מערכות / מספרים הגיע
+  const via = {};
+  entries.forEach((e) => {
+    const k = e.system_did ? `מערכת ${e.system_did}${e.system_owner ? ' (' + e.system_owner + ')' : ''}` : `הקו הראשי${e.did ? ' · חייג ל-' + e.did : ''}`;
+    via[k] = (via[k] || 0) + 1;
+  });
+  return (
+    <div className="card glass" style={{ padding: 14, marginBottom: 14 }}>
+      <div className="ch" style={{ marginBottom: 8 }}><div><h3 style={{ fontSize: 15 }}>איך המשתמש הגיע</h3>
+        <p>{Object.entries(via).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} - ${n} פעמים`).join(' · ')}</p></div>
+        <button className="btn ghost sm" onClick={() => setOpen(!open)}>{open ? 'הסתרה' : 'פירוט'}</button></div>
+      {open && <div className="rows">
+        {entries.map((e) => (
+          <div className="row" key={e.call_id + e.service}>
+            <div className="av">{e.system_did ? '🔗' : '☎️'}</div>
+            <div><div className="nm">{SERVICE_NAMES[e.service] || e.service} · {e.system_did ? `דרך מערכת ${e.system_did}${e.system_owner ? ' של ' + e.system_owner : ''}` : 'הקו הראשי'}</div>
+              <div className="mt">{new Date(e.created_at).toLocaleString('he-IL')}{e.did ? ` · חייג ל-${e.did}` : ''}{e.real_did && e.real_did !== e.did ? ` · מספר אמיתי ${e.real_did}` : ''}{e.extension ? ` · שלוחה ${e.extension}` : ''}
+                {e.raw && Object.keys(e.raw).filter((k) => !/^Api(CallId|YFCallId|Phone|DID|RealDID|Extension|Time)$/.test(k)).length > 0 &&
+                  <span title={JSON.stringify(e.raw)}> · פרטים נוספים</span>}</div></div>
+          </div>
+        ))}
+      </div>}
+    </div>
+  );
+}
+
 /* ---------------- צפייה בלבד ---------------- */
 function ViewerShell({ until, onEnd }) {
   const [left, setLeft] = useState(() => new Date(until).getTime() - Date.now());
@@ -991,7 +1022,14 @@ function BotUsers({ api, notify }) {
             <>
               <div className="ch">
                 <div><h3>{c.name || 'ללא שם'} {c.blocked && <span className="tag bad">חסום</span>}</h3><p>{fmtPhone(c.phone)}</p></div>
-                <button className="btn ghost sm" onClick={rename}>עריכת שם</button>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button className="btn ghost sm" onClick={rename}>עריכת שם</button>
+                  <button className={`btn sm ${c.blocked ? 'ghost' : 'danger'}`} onClick={async () => {
+                    if (!c.blocked && !confirm('להשבית את המשתמש? הוא לא יוכל להשתמש באף שירות בקו (בוטי, חדשות, תחבורה, תרגומון וחיפוש).')) return;
+                    try { await api('callers', { method: 'POST', body: { phone: sel, blocked: !c.blocked } }); notify(c.blocked ? 'המשתמש הופעל מחדש' : 'המשתמש הושבת'); pick(sel); }
+                    catch (e) { notify(e.message, 'err'); }
+                  }}>{c.blocked ? 'הפעלה מחדש' : 'השבתת משתמש'}</button>
+                </div>
               </div>
               <div className="grid stats" style={{ marginBottom: 16, gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))" }}>
                 <div className="stat glass" style={{ padding: 14 }}><div className="v" style={{ fontSize: 24 }}>{c.calls_count}</div><div className="l">שיחות</div></div>
@@ -999,6 +1037,7 @@ function BotUsers({ api, notify }) {
                 <div className="stat glass" style={{ padding: 14 }}><div className="v" style={{ fontSize: 15 }}>{new Date(c.first_call_at).toLocaleDateString('he-IL')}</div><div className="l">שיחה ראשונה</div></div>
                 <div className="stat glass" style={{ padding: 14 }}><div className="v" style={{ fontSize: 15 }}>{timeAgo(c.last_call_at)}</div><div className="l">שיחה אחרונה</div></div>
               </div>
+              <EntryLog entries={prof.entries || []} />
               <div className="swrow">
                 <div className="tx"><b>מנהל</b><span>{c.is_admin ? 'מזוהה כמנהל לפי מספר הטלפון: בלי סינון, ויקבל יכולות ניהול בשיחה' : 'מתקשר רגיל'}</span></div>
                 <button className={`sw ${c.is_admin ? 'on' : ''}`} onClick={async () => {

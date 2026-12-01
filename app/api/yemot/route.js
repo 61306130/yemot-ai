@@ -1,3 +1,4 @@
+import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 // שלב 2: שיחה עם AI.
 // המתקשר מדבר -> ימות מקליטה -> השרת מוריד את ההקלטה מימות ->
 // Gemini מבין את ההקלטה ועונה -> ימות מקריאה את התשובה -> חוזר חלילה.
@@ -217,6 +218,8 @@ async function handle(request, { mode = '' } = {}) {
   const sys = await resolveSystem(p, request).catch(() => ({}));
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
+  trackEntry(p, request, sys, mode === 'search' ? 'search' : 'yemot');
+  if (p.hangup !== 'yes' && (await isBlocked(p.ApiPhone))) return reply(BLOCKED_REPLY);
 
   const callId = p.ApiCallId || 'unknown';
   // מזהים את המתקשר לפי מספר הטלפון (מספר חסוי - בלי זיכרון בין שיחות)
