@@ -20,7 +20,7 @@ async function handle(request) {
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
   trackEntry(p, request, sys, 'menu');
-  const routes = sys.did ? { ...Object.fromEntries(SERVICES.map((x) => [x.ext, '/' + x.ext])), '*': '/Star' } : ROUTES;
+  const routes = sys.did ? await systemRoutes(sys) : ROUTES;
   const keys = Object.keys(p).filter((k) => /^k\d+$/.test(k)).map((k) => +k.slice(1));
   const n = keys.length ? Math.max(...keys) : 0;
   const input = n ? String(p[`k${n}`]) : null;
@@ -35,6 +35,25 @@ async function handle(request) {
   if (idle >= 3) return reply('go_to_folder=hangup'); // 3 פעמים בלי בחירה
   await saveState(key, { done: n, idle }).catch(() => {});
   return reply(digitsRead([MENU_FILE], `k${n + 1}`, { min: 1, max: 1, secWait: 10 }));
+}
+
+// במערכת אישית: כל שלוחה שקיימת אצלם (גם שלוחות שלהם, למשל 6 או 9), ולא רק שלנו. רשימה נשמרת לעשר דקות
+const dirCache = globalThis.__sysDirs || (globalThis.__sysDirs = new Map());
+async function systemRoutes(sys) {
+  const hit = dirCache.get(sys.did);
+  if (hit && Date.now() - hit.at < 600000) return hit.routes;
+  const routes = { ...Object.fromEntries(SERVICES.map((x) => [x.ext, '/' + x.ext])), '*': '/Star' };
+  try {
+    const r = await fetch(`https://www.call2all.co.il/ym/api/GetIVR2Dir?token=${encodeURIComponent(sys.token)}&path=${encodeURIComponent('ivr2:/')}`, { signal: AbortSignal.timeout(4000) }).then((x) => x.json());
+    for (const d of r.dirs || []) {
+      const name = String(d.name || '');
+      if (/^\d$/.test(name)) routes[name] = '/' + name;
+      if (name === 'Hash') routes['#'] = '/Hash';
+      if (name === 'Star') routes['*'] = '/Star';
+    }
+  } catch {}
+  dirCache.set(sys.did, { at: Date.now(), routes });
+  return routes;
 }
 
 export const GET = handle;
