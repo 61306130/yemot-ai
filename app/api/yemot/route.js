@@ -407,7 +407,8 @@ async function handle(request, { mode = '' } = {}) {
     // תוצאת הבדיקה החכמה של השאלה (לפני חיפוש, כדי לא לחפש דברים אסורים)
     if (modQ) {
       const q = await modQ;
-      if (q.ok === false) return blockNow(`בדיקה חכמה: ${q.cat} (${q.why}) [${q.by}]`, q.cat);
+      // "לא מובן" לא חוסמים: הבוט עצמו מבין לפי ההקשר, ומבקש לחזור רק אם באמת אי אפשר להבין
+      if (q.ok === false && q.cat !== 'unclear') return blockNow(`בדיקה חכמה: ${q.cat} (${q.why}) [${q.by}]`, q.cat);
     }
     // ה-AI ביקש חיפוש באינטרנט
     if (/^\W*SEARCH\W*$/i.test(answer.trim())) {
@@ -440,7 +441,7 @@ async function handle(request, { mode = '' } = {}) {
       if (badA) { logError('filter', `תשובה נחסמה במילה (${badA}) · ${phone} · ${transcript.slice(0, 120)}`); answer = FLT.reply; }
       else if (FLT.smart) {
         const a = await moderate(`שאלה: ${transcript}\nתשובה: ${answer}`).catch(() => ({ ok: null }));
-        if (a.ok === false) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
+        if (a.ok === false && !['unclear', 'media'].includes(a.cat)) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
       }
     }
     if (FLT.on && answer.includes(FLT.reply.slice(0, 20))) logError('filter', `ה-AI סירב · ${phone} · ${transcript.slice(0, 200)}`);
