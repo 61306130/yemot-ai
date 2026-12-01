@@ -120,7 +120,7 @@ async function handle(request) {
 
 function summary(i, short) {
   const via = Object.entries(i.arrived_via || {}).sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2).join(' ו');
-  const base = `המספר ${i.phone}, ${i.name}. ${i.blocked ? 'המשתמש מושבת. ' : ''}${i.calls} שיחות ו-${i.questions} שאלות. היום שאל ${i.today}, המכסה ${i.limit}.`;
+  const base = `המספר ${i.phone}, ${i.name}. ${i.blocked ? 'המשתמש מושבת. ' : ''}${i.calls} שיחות ו-${i.questions} שאלות. היום שאל ${i.questions_today} שאלות, המכסה ${i.daily_question_limit}.`;
   if (short) return base;
   return base + ` שיחה ראשונה ${i.first}, אחרונה ${i.last}. פסילות היום: ${i.strikes_today}. ` +
     `${i.no_filter ? 'פטור מסינון. ' : ''}${i.admin ? 'מוגדר כמנהל. ' : ''}${via ? 'הגיע דרך ' + via + '.' : ''}`;
