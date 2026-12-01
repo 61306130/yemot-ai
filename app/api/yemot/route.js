@@ -363,6 +363,19 @@ async function handle(request, { mode = '' } = {}) {
       : {};
     const isAdmin = Boolean(role.is_admin);
     const exempt = Boolean(role.no_filter) || isAdmin;
+    // ---- מצב ניהול קולי (רק מספר שמוגדר כמנהל בשרת) ----
+    if (isAdmin && !SEARCH) {
+      const { adminTurn } = await import('../../../lib/adminagent.js');
+      const adm = await adminTurn({ transcript, callId, phone }).catch((e) => { console.error('ניהול:', e); return null; });
+      if (adm?.text) {
+        if (hasDb) await saveTurn(callId, phone, transcript, adm.text).catch(() => {});
+        const [a1, nx] = await Promise.all([
+          say(adm.text, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 }),
+          say(NEXT_Q, { cache: true }),
+        ]);
+        return reply(`id_list_message=${a1}&` + recordRead(nx, n + 1));
+      }
+    }
     const FLT0 = filterSettings(st);
     const FLT = exempt ? { ...FLT0, on: false, smart: false, words: [] } : FLT0;
     const blockNow = async (why, cat = '') => {

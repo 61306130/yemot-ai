@@ -77,6 +77,13 @@ async function handle(request) {
       const file = await v.say(nw.bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch((e) => ({ error: String(e.message) }));
       return Response.json({ buildMs: t2 - t, voiceMs: Date.now() - t2, file, provider: b.provider, text: nw.bulletinText(b), items: b.items });
     }
+    if (p.aidiag === 'ops') return Response.json(await (await import('../../../lib/ops.js')).runPendingOps());
+    if (p.aidiag === 'admin') {
+      const ag = await import('../../../lib/adminagent.js');
+      const t = Date.now();
+      const r = await ag.adminTurn({ transcript: String(p.q || ''), callId: 'diag-' + (p.c || '1'), phone: 'diag', contextPhone: p.ctx || undefined }).catch((e) => ({ error: e.message }));
+      return Response.json({ ms: Date.now() - t, r });
+    }
     if (p.aidiag === 'tr') {
       const ai = await import('../../../lib/ai.js');
       const t = Date.now();
