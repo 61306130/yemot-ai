@@ -8,7 +8,7 @@ import { loadState, saveState } from '../../../lib/store.js';
 export const dynamic = 'force-dynamic';
 
 // לאן כל מקש מוביל (כמו בתפריט הרגיל של המערכת הראשית)
-const ROUTES = { 1: '/1', 2: '/2', 3: '/3', 4: '/4', 5: '/5', 6: '/6', 7: '/7', 8: '/8', 9: '/9', 0: '/0', '*': '/Star', '#': '/Hash' };
+const ROUTES = { 1: '/1', 2: '/2', 3: '/3', 4: '/4', 5: '/5', 7: '/7', 8: '/8', 9: '/9', 0: '/0', '*': '/Star', '#': '/Hash' };
 const MENU_FILE = 'f-/M1000'; // קובץ הקול של התפריט הראשי
 
 async function handle(request) {
