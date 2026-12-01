@@ -51,6 +51,12 @@ async function handle(request) {
     const ai = await import('../../../lib/ai.js');
     if (p.aidiag === 'mainlinks') {
       const sy = await import('../../../lib/systems.js');
+      if (String(p.tok || '').startsWith('sys:')) {
+        const { sql } = await import('../../../lib/db.js');
+        const [r] = await sql`select did, password, host_prefix, host_domain from systems where did = ${p.tok.slice(4)}`;
+        if (!r) return Response.json({ error: 'לא נמצא' });
+        return Response.json({ host: r.host_prefix && r.host_domain !== 'kav' ? `${r.host_prefix}.${r.host_domain}` : null, links: await sy.readLinks(`${r.did}:${r.password}`) });
+      }
       return Response.json(await sy.readLinks(p.tok === 'vote' ? process.env.VOTE_YEMOT_TOKEN : process.env.YEMOT_TOKEN));
     }
     if (p.aidiag === 'feeds') {
