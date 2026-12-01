@@ -93,6 +93,7 @@ async function handle(request, ctx, internal = false) {
       await (await import('../../../lib/viewlinks.js')).revokeViewLink((await body(request)).id);
       return json({ ok: true });
     }
+    if (path === 'services') return json({ services: await (await import('../../../lib/entries.js')).serviceStats(Number(new URL(request.url).searchParams.get('days')) || 7) });
     if (path === 'overview') return json(await overview());
     if (path === 'systems' && method === 'GET') return json({ systems: await listSystems() });
     if (path === 'systems/status' && method === 'POST') {

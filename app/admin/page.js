@@ -268,8 +268,32 @@ export default function Admin() {
   );
 }
 
+/* ---------------- שימוש בשירותים ---------------- */
+function ServiceUsage({ api }) {
+  const [d] = useLoad(() => api('services?days=7'), [api]);
+  const rows = d?.services || [];
+  if (!rows.length) return null;
+  const max = Math.max(...rows.map((r) => r.calls));
+  return (
+    <div className="card glass" style={{ marginBottom: 16 }}>
+      <div className="ch"><div><h3>שימוש בשירותים</h3><p>כניסות לכל שלוחה ב-7 הימים האחרונים (כולל דרך מערכות אישיות)</p></div></div>
+      <div className="rows">
+        {rows.map((r) => (
+          <div className="row" key={r.service}>
+            <div style={{ minWidth: 110 }}><div className="nm">{SERVICE_NAMES[r.service] || r.service}</div>
+              <div className="mt">{r.people} אנשים{r.via_systems ? ` · ${r.via_systems} דרך מערכות` : ''}</div></div>
+            <div style={{ flex: 1, height: 8, borderRadius: 4, background: 'rgba(255,255,255,.08)' }}>
+              <div style={{ width: `${(r.calls / max) * 100}%`, height: '100%', borderRadius: 4, background: 'linear-gradient(90deg,#7c5cff,#19d3ff)' }} /></div>
+            <div className="end" style={{ minWidth: 40, textAlign: 'left' }}><b>{r.calls}</b></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- יומן הגעה ---------------- */
-const SERVICE_NAMES = { yemot: 'בוטי', search: 'חנויות ועסקים', news: 'חדשות', transit: 'תחבורה', translate: 'תרגומון', vote: 'הצבעה', setup: 'פתיחת מערכת' };
+const SERVICE_NAMES = { yemot: 'בוטי', search: 'חנויות ועסקים', news: 'חדשות', transit: 'תחבורה', translate: 'תרגומון', vote: 'הצבעה', setup: 'פתיחת מערכת', manage: 'ניהול', menu: 'תפריט ראשי' };
 function EntryLog({ entries }) {
   const [open, setOpen] = useState(false);
   if (!entries.length) return null;
@@ -527,7 +551,8 @@ function Overview({ api }) {
           </div>
         ))}
       </div>
-      <div className="grid cols wide">
+<ServiceUsage api={api} />
+            <div className="grid cols wide">
         <div className="card glass">
           <div className="ch"><div><h3>שיחות ב-14 הימים האחרונים</h3></div></div>
           {d.byDay.length ? (
