@@ -77,6 +77,29 @@ async function handle(request) {
       const file = await v.say(nw.bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch((e) => ({ error: String(e.message) }));
       return Response.json({ buildMs: t2 - t, voiceMs: Date.now() - t2, file, provider: b.provider, text: nw.bulletinText(b), items: b.items });
     }
+    if (p.aidiag === 'report') {
+      const { sql } = await import('../../../lib/db.js');
+      const q = (x) => x.catch((e) => ({ error: String(e.message).slice(0, 120) }));
+      const days = Number(p.days) || 7;
+      const out = {
+        calls: await q(sql`select (started_at at time zone 'Asia/Jerusalem')::date as d, count(*)::int as calls, count(distinct phone)::int as people from calls where started_at > now() - make_interval(days => ${days}) group by 1 order by 1`),
+        questions: await q(sql`select (created_at at time zone 'Asia/Jerusalem')::date as d, count(*)::int as n from messages where role = 'user' and created_at > now() - make_interval(days => ${days}) group by 1 order by 1`),
+        newCallers: await q(sql`select (first_call_at at time zone 'Asia/Jerusalem')::date as d, count(*)::int as n from callers where first_call_at > now() - make_interval(days => ${days}) group by 1 order by 1`),
+        services: await q(sql`select service, count(*)::int as n, count(distinct phone)::int as people from call_entries group by 1 order by 2 desc`),
+        sysUsage: await q(sql`select service, sum(calls)::int as calls, sum(errors)::int as errors from system_usage where day > (now() - make_interval(days => ${days}))::date group by 1 order by 2 desc`),
+        systems: await q(sql`select did, coalesce(owner_name,'') as owner, status, calls, last_seen, last_error, health, host_domain from systems order by did`),
+        usage: await q(sql`select kind, provider, sum(count)::int as n from usage_daily where day > (now() at time zone 'Asia/Jerusalem')::date - ${days} group by 1, 2 order by 1, 3 desc`),
+        errors: await q(sql`select source, count(*)::int as n from error_log where created_at > now() - interval '24 hours' group by 1 order by 2 desc`),
+        errors7: await q(sql`select source, count(*)::int as n from error_log where created_at > now() - make_interval(days => ${days}) group by 1 order by 2 desc`),
+        newsListens: await q(sql`select (created_at at time zone 'Asia/Jerusalem')::date as d, count(*)::int as n from news_listens where created_at > now() - make_interval(days => ${days}) group by 1 order by 1`),
+        transit: await q(sql`select count(*)::int as n from transit_searches where created_at > now() - make_interval(days => ${days})`),
+        credit: await (await import('../../../lib/credit.js')).creditStatus().catch(() => null),
+        settings: await (async () => { const st = await (await import('../../../lib/store.js')).getSettings(); return Object.fromEntries(Object.entries(st).filter(([k]) => /^(voice\.(name|answerRate|enabled|chars)|bot\.(dailyLimit|search|vertex|filter|filterSmart|music)|cloud)/.test(k))); })().catch(() => null),
+        podcast: await q(sql`select title, status, finished_at from podcast_log order by id desc limit 3`),
+        bulletin: await (async () => { const nw = await import('../../../lib/news.js'); const h = await nw.anyBulletin(); return h ? { at: new Date(h.at), items: h.data.items.length, provider: h.data.provider } : null; })().catch(() => null),
+      };
+      return Response.json(out);
+    }
     if (p.aidiag === 'ops') return Response.json(await (await import('../../../lib/ops.js')).runPendingOps());
     if (p.aidiag === 'admin') {
       const ag = await import('../../../lib/adminagent.js');
