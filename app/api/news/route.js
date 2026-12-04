@@ -256,6 +256,7 @@ async function handle(request) {
         return Response.json({
           lists: await api('TzintukimListManagement', { action: 'getlists' }),
           entries: p.tz !== '1' ? await api('TzintukimListManagement', { action: 'getlistEnteres', TzintukimList: p.tz }) : null,
+          log: p.tz !== '1' ? await api('TzintukimListManagement', { action: 'getLogList', TzintukimList: p.tz }) : null,
           dir: await api('GetIVR2Dir', { path: 'ivr2:/9875' }),
         });
       }
