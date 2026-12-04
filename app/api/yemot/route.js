@@ -12,7 +12,7 @@ import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
-import { reminderTurn, reminderReturn, reminderGreeting } from '../../../lib/reminder-bot.js';
+import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -383,7 +383,11 @@ async function handle(request, { mode = '' } = {}) {
       if (rem) {
         if (hasDb) await saveTurn(callId, phone, transcript, rem.text).catch(() => {});
         const a1 = await say(rem.text, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 });
-        if (rem.goTo) return reply(`id_list_message=${a1}&go_to_folder=${rem.goTo}`);
+        if (rem.goTo) {
+          // בלי מנגינה התשובה נמסרת מיד; עם מנגינה - musicGate מסמן כשהיא נמסרת
+          if ((await getSettings().catch(() => ({})))['bot.music'] === false) await regDelivered(callId, `go_to_folder=${rem.goTo}`);
+          return reply(`id_list_message=${a1}&go_to_folder=${rem.goTo}`);
+        }
         return reply(`id_list_message=${a1}&` + recordRead(await say(NEXT_Q, { cache: true }), n + 1));
       }
     }
@@ -530,6 +534,8 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
   // ימות לא חוזרת לשרת אחרי הודעה רגילה (id_list_message) - היא ממשיכה לתפריט.
   // לכן המנגינה נשלחת כ"הקשה" עם המתנה של שנייה: בסוף המנגינה ימות פונה שוב לשרת עם התשובה (None).
   // לכל פנייה שם משתנה חדש, אחרת ימות מדלגת על השאלה כי כבר יש לה תשובה
+  // תשובה שנמסרת לימות (אם היא מעבירה לרישום צינתוקים - מסמנים שנמסרה)
+  const out = async (text) => { await regDelivered(p.ApiCallId || 'x', text); return reply(text); };
   const waits = Object.keys(p).filter((k) => new RegExp(`^mw${n}x\\d+$`).test(k)).length;
   const musicReply = (file) => reply(tapRead([file], `mw${n}x${waits + 1}`, 1));
   const job = await loadState(jobKey).catch(() => null);
@@ -546,15 +552,15 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
     })();
     waitUntil(work);
     const music = await holdMusic().catch(() => null);
-    if (!music) { await work; const j = await loadState(jobKey); return reply(j?.reply || ''); } // בלי מנגינה - כמו פעם
+    if (!music) { await work; const j = await loadState(jobKey); return out(j?.reply || ''); } // בלי מנגינה - כמו פעם
     return musicReply(music);
   }
-  if (job.status === 'done') return reply(job.reply);
+  if (job.status === 'done') return out(job.reply);
   // עדיין עובד: מחכים עד ~8 שניות לתשובה
   for (let i = 0; i < 16; i++) {
     await new Promise((r) => setTimeout(r, 500));
     const j = await loadState(jobKey).catch(() => null);
-    if (j?.status === 'done') return reply(j.reply);
+    if (j?.status === 'done') return out(j.reply);
   }
   // העבודה ברקע נתקעה/נעצרה - עושים אותה כאן
   if (Date.now() - job.at > 45000) {
@@ -562,7 +568,7 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
     const res = await runQuestion();
     const text = await res.text();
     await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
-    return reply(text);
+    return out(text);
   }
   const music = await holdMusic().catch(() => null);
   return musicReply(music || 't-רק עוד רגע');
