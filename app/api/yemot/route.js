@@ -437,7 +437,9 @@ async function handle(request, { mode = '' } = {}) {
       'למשל "תפני ערים" הוא "אופני הרים", "גבעת זהב" הוא כנראה "גבעת זאב", "להניק את המספר" הוא "לתת לי את המספר", "קוביון גרית" הוא "קוביה הונגרית". ' +
       'הבן לפי ההקשר מה המתקשר התכוון לומר, וענה על זה. אל תזכיר שהיה תמלול או טעות, ואל תתקן את המתקשר. ' +
       'רק אם באמת אי אפשר להבין מה שאלו, בקש בקצרה שיחזרו על השאלה.';
-    const BASE = SYSTEM_PROMPT + NIQQUD + STT_RULE + LANG_RULE + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
+    // תזכורות נקבעות רק במנגנון התזכורות (לפני ה-AI). אם הגיעה לכאן בקשת תזכורת - לא לטעון שנקבעה
+    const REM_RULE = '\nלעולם אל תאמר שקבעת תזכורת או צינתוק - אין לך יכולת כזו בתשובה. אם מבקשים תזכורת, אמור שאפשר לומר למשל: תזכיר לי בשעה חמש להתפלל.';
+    const BASE = SYSTEM_PROMPT + NIQQUD + STT_RULE + LANG_RULE + REM_RULE + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '');
     const searchOn = st['bot.search'] !== false;
     const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));
