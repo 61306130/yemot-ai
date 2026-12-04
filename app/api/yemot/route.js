@@ -204,6 +204,9 @@ async function handle(request, { mode = '' } = {}) {
   const T0 = Date.now();
   // שלוחת "חיפוש בגוגל": אותו בוט, אבל כל שאלה הולכת לחיפוש, עם הודעות משלה
   const SEARCH = mode === 'search';
+  // אחרי תשובה שמסתיימת בשאלה ("לפרט עוד?") - הזמנה לענות, ולא "אפשר לשאול עוד שאלה" שלא קשור
+  const REPLY_Q = 'אפשר לענות אחרי הצליל, או לשאול משהו אחר. בסיום הקישו סולמית';
+  const nextFor = (ans) => (/[?？]\s*["'״׳)]*\s*$/.test(String(ans || '').trim()) ? REPLY_Q : NEXT_Q);
   const NEXT_Q = SEARCH ? 'לשאלה על מקום נוסף, אמרו אחרי הצליל, ובסיום הקישו סולמית' : 'אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית';
   const url = new URL(request.url);
   const p = Object.fromEntries(url.searchParams);
@@ -274,7 +277,7 @@ async function handle(request, { mode = '' } = {}) {
           await saveState(`name-${callId}`, { stage: 'name', tries: 1 });
           return reply(
             recordAs(
-              [await say('שלום וברוכים הבאים, כאן בוטי! לפני שנתחיל, נשמח להכיר. אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
+              [await say('שלום וברוכים הבאים, כאן בוטי! לפני שמתחילים, בקצרה: בוטי הוא בינה מלאכותית, ויכול לטעות. בשאלות הלכה, רפואה וכסף, התייעצו עם רב או איש מקצוע. השיחות נשמרות, ותוכן לא ראוי נחסם. המשך השיחה הוא הסכמה לתנאים. ועכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
               'nm1'
             )
           );
@@ -371,7 +374,7 @@ async function handle(request, { mode = '' } = {}) {
         if (hasDb) await saveTurn(callId, phone, transcript, adm.text).catch(() => {});
         const [a1, nx] = await Promise.all([
           say(adm.text, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 }),
-          say(NEXT_Q, { cache: true }),
+          say(nextFor(adm.text), { cache: true }),
         ]);
         return reply(`id_list_message=${a1}&` + recordRead(nx, n + 1));
       }
@@ -477,7 +480,7 @@ async function handle(request, { mode = '' } = {}) {
     let late = false;
     const [answerMsg, nextMsg] = await Promise.all([
       Promise.race([say(answer, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 }), new Promise((r) => setTimeout(() => { late = true; r(plainTts(answer)); }, left))]),
-      say(NEXT_Q, { cache: true }),
+      say(nextFor(answer), { cache: true }),
     ]);
     // מעקב: תשובה שלא הוקראה בקול הנבחר - כמה זמן לקח כל שלב
     if (late || String(answerMsg).startsWith('t-')) {
