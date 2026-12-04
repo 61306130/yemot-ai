@@ -245,6 +245,14 @@ async function handle(request) {
       // בדיקת תזכורות: פענוח בקשה (בלי לשמור), או שליחה עכשיו (run=1)
       const R = await import('../../../lib/reminders.js');
       if (p.run === '1') return Response.json(await R.runDue());
+      if (p.list === '1') {
+        const { sql } = await import('../../../lib/db.js');
+        return Response.json({
+          reminders: await sql`select id, phone, sys, caller_id, text, at, daily, active, last_sent, heard, last_error, created_at from reminders order by id desc limit 20`,
+          registered: await sql`select * from tz_registered order by created_at desc limit 20`,
+          msgs: await sql`select phone, role, text, created_at from messages where created_at > now() - interval '30 minutes' order by created_at desc limit 12`,
+        });
+      }
       const { parseReminder } = await import('../../../lib/reminder-bot.js');
       const now = R.israelNowParts();
       const out = [];
