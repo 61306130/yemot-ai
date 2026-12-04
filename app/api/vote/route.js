@@ -81,13 +81,13 @@ async function handle2(request) {
     }
 
     // עד 9 מתמודדים - הקשה אחת מספיקה. מעל 9 - מספר וסולמית. הנוסחים ב-lib/voting-voice.js
-    const T = voteTexts(show, candidates);
+    const T = voteTexts(show, candidates, cfg.mode);
     const { twoDigits, listLines } = T;
     const introText = T.intro;
 
     // פעם אחת לכל נוסח (שם תוכנית + רשימת מתמודדים): הקלטת כל ההודעות מראש ברקע
     if (!n && VT) {
-      const sig = createHash('sha1').update(JSON.stringify([show, candidates.map((c) => [c.num, c.name])])).digest('hex').slice(0, 16);
+      const sig = createHash('sha1').update(JSON.stringify([show, cfg.mode, candidates.map((c) => [c.num, c.name])])).digest('hex').slice(0, 16);
       const done = (await getSettings().catch(() => ({})))['vote.warmed'];
       lap('settings');
       if (done !== sig) {
@@ -130,7 +130,7 @@ async function handle2(request) {
       if (st.stage === 'choose') return askList([await speak(T.fixed[0], { cache: true })]);
       if (st.stage === 'confirm') {
         const c = candidates.find((x) => x.num === st.num);
-        return askOne(T.choseAgain(c?.name), { cache: true });
+        return askOne(T.choseAgain(c?.name, c?.num), { cache: true });
       }
     }
     st.silent = 0;
@@ -144,7 +144,7 @@ async function handle2(request) {
       }
       st = { ...st, stage: 'confirm', num: c.num };
       await saveState(key, st);
-      return askOne(T.chose(c.name), { cache: true });
+      return askOne(T.chose(c.name, c.num), { cache: true });
     }
 
     // ---------- אישור ----------

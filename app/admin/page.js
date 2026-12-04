@@ -1590,6 +1590,10 @@ function Voting({ api, notify }) {
     try { await api('voting/open', { method: 'POST', body: { open: !d.config.is_open } }); notify(d.config.is_open ? 'ההצבעה נסגרה' : 'ההצבעה נפתחה'); reload(); }
     catch (e) { notify(e.message, 'err'); }
   };
+  const setMode = async (mode) => {
+    try { await api('voting/mode', { method: 'POST', body: { mode } }); notify(mode === 'numbers' ? 'מעכשיו: הצבעה בהקשת מספר (בלי הקראת שמות)' : 'מעכשיו: הצבעה רגילה עם הקראת השמות'); reload(); }
+    catch (e) { notify(e.message, 'err'); }
+  };
   const reset = async (all) => {
     const q = all
       ? 'איפוס מלא: למחוק את כל הקולות וגם את כל שמות המתמודדים?'
@@ -1617,6 +1621,14 @@ function Voting({ api, notify }) {
             {d.config.is_open ? 'פתוחה' : 'סגורה'}</span>
           <button className={`btn sm ${d.config.is_open ? 'danger' : ''}`} onClick={toggle}>{d.config.is_open ? 'סגור הצבעה' : 'פתח הצבעה'}</button>
         </div>} />
+      <div className="card glass" style={{ marginBottom: 14 }}>
+        <div className="ch"><div><h3>אופן ההצבעה</h3>
+          <p>{d.config.mode === 'numbers' ? 'בהקשה: המצביעים שומעים רק "אנא הקישו את מספר המתמודד" - בלי הקראת שמות, יחס שווה לכולם' : 'רגילה: המצביעים שומעים את רשימת השמות והמספרים'} · אפשר להחליף גם באמצע הצבעה פעילה</p></div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className={`btn sm ${d.config.mode === 'numbers' ? 'ghost' : ''}`} onClick={() => setMode('names')}>רגילה (שמות)</button>
+            <button className={`btn sm ${d.config.mode === 'numbers' ? '' : 'ghost'}`} onClick={() => setMode('numbers')}>בהקשה (מספרים)</button>
+          </div></div>
+      </div>
       <div className="grid cols">
         {/* תוצאות */}
         <div className="card glass">

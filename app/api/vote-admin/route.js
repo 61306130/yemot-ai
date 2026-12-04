@@ -13,7 +13,7 @@ const speak = (t, o = {}) => (VT ? say(t, { ...o, token: VT }) : Promise.resolve
 import { transcribe } from '../../../lib/ai.js';
 import { loadState, saveState, getSetting, logError } from '../../../lib/store.js';
 import {
-  getConfig, getCandidates, getResults, setOpen, resetVotes, resetAll, setCandidate, MAX_CANDIDATES,
+  getConfig, getCandidates, getResults, setOpen, resetVotes, resetAll, setCandidate, MAX_CANDIDATES, setMode, voteOf,
 } from '../../../lib/voting.js';
 import { warmVoting } from '../../../lib/voting-voice.js';
 import { bg } from '../../../lib/bg.js';
@@ -47,6 +47,8 @@ const MENU =
   'להגדרת שם של מתמודד, הקישו 4. ' +
   'לאיפוס הקולות בלבד, כשהשמות נשארים, הקישו 5. ' +
   'לאיפוס מלא של הקולות וגם של שמות המתמודדים, הקישו 6. ' +
+  'להחלפת אופן ההצבעה, בין הקראת שמות להקשת מספר בלבד, הקישו 7. ' +
+  'לבדיקה למי הצביע מספר טלפון מסוים, הקישו 8. ' +
   'לשמיעת התפריט שוב, הקישו 0.';
 
 async function handle(request) {
@@ -130,6 +132,20 @@ async function handle(request) {
       return reply(tapRead([await dyn(`מתמודד מספר ${num}: ${name}.`), await fixed('להגדרת מתמודד נוסף הקישו 4. לתפריט הקישו 0')], next));
     }
 
+    // ---------- בדיקה למי הצביע מספר ----------
+    if (st.stage === 'check_num') {
+      st = { stage: 'menu' };
+      await saveState(key, st);
+      const ph = String(input || '').replace(/\D/g, '');
+      if (!ph || ph.length < 9) return reply(tapRead([await fixed('לא נקלט מספר תקין.'), await fixed(MENU)], next));
+      const v = await voteOf(ph);
+      const spoken = ph.split('').join(' ');
+      const text = v
+        ? `המספר ${spoken} הצביע למתמודד מספר ${v.num}, ${v.name}.`
+        : `המספר ${spoken} לא הצביע בסבב הנוכחי.`;
+      return reply(tapRead([await dyn(text), await fixed('לבדיקת מספר נוסף הקישו 8. לתפריט הקישו 0')], next));
+    }
+
     // ---------- אישור איפוס ----------
     if (st.stage === 'reset_confirm') {
       if (input === '1') {
@@ -188,6 +204,21 @@ async function handle(request) {
       st = { stage: 'reset_confirm', kind: 'all' };
       await saveState(key, st);
       return reply(tapRead([await fixed('איפוס מלא. כל הקולות וגם כל שמות המתמודדים יימחקו. לאישור הקישו 1. לביטול, הקישו כוכבית או המתינו')], next, 6));
+    }
+    if (choice === '7') {
+      const cfg = await getConfig();
+      const mode = cfg.mode === 'numbers' ? 'names' : 'numbers';
+      await setMode(mode);
+      bg(() => warmVoting().catch(() => {}));
+      const msg = mode === 'numbers'
+        ? 'אופן ההצבעה הוחלף להקשה: המצביעים ישמעו רק בקשה להקיש את מספר המתמודד, בלי הקראת השמות.'
+        : 'אופן ההצבעה הוחלף לרגיל: המצביעים ישמעו את רשימת שמות המתמודדים.';
+      return reply(tapRead([await fixed(msg), await fixed(MENU)], next));
+    }
+    if (choice === '8') {
+      st = { stage: 'check_num' };
+      await saveState(key, st);
+      return reply(digitsRead([await fixed('הקישו את מספר הטלפון לבדיקה, ובסיום סולמית')], next, { min: 9, max: 10, secWait: 20 }));
     }
     // 0 או כל דבר אחר - התפריט שוב
     return reply(tapRead([await fixed(MENU)], next));

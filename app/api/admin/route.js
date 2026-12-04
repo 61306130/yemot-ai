@@ -9,7 +9,7 @@ import { runPodcast } from '../../../lib/podcast.js';
 import { getBulletin, refreshBulletin } from '../../../lib/news.js';
 import {
   getConfig, getCandidates, setCandidate, clearCandidates, setOpen, setTitle, resetVotes, resetAll, getResults,
-  getVoters,
+  getVoters, setMode,
 } from '../../../lib/voting.js';
 import { say, speakToPath, previewVoice, cloudTtsUsage } from '../../../lib/voice.js';
 import { runCleanup } from '../../../lib/cleanup.js';
@@ -268,6 +268,11 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'voting/open' && method === 'POST') {
       await setOpen(!!(await body(request)).open);
+      bg(() => warmVoting().catch(() => {}));
+      return json({ ok: true, config: await getConfig() });
+    }
+    if (path === 'voting/mode' && method === 'POST') {
+      await setMode((await body(request)).mode);
       bg(() => warmVoting().catch(() => {}));
       return json({ ok: true, config: await getConfig() });
     }
