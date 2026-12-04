@@ -12,6 +12,7 @@ import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
+import { reminderTurn, reminderReturn, reminderGreeting } from '../../../lib/reminder-bot.js';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -246,6 +247,12 @@ async function handle(request, { mode = '' } = {}) {
     .sort((a, b) => a - b);
   const n = recs.length ? recs[recs.length - 1] : 0;
 
+  // חזרה מרישום לצינתוקים (שלוחת tzintuk) - ימות שולחת שוב את ההקלטות הישנות, אז לא מעבדים אותן שוב
+  if (!SEARCH && hasDb) {
+    const back = await reminderReturn({ callId, phone, n, sys }).catch(() => null);
+    if (back) return reply(recordRead(await say(back, { cache: true }), n + 1));
+  }
+
   // תשובה להודעת המגבלה היומית: 1 = לפתיחת מערכת אישית (שלוחת הכוכבית), אחרת חזרה לתפריט
   if (p.lim !== undefined) {
     const folder = (await getSettings().catch(() => ({})))['bot.upgradeFolder'] || '/Star';
@@ -293,6 +300,10 @@ async function handle(request, { mode = '' } = {}) {
       } catch (e) {
         console.error('startCall:', e);
       }
+    }
+    if (!SEARCH && hasDb && !phone.startsWith('hidden')) {
+      const pre = await reminderGreeting(phone).catch(() => '');
+      if (pre) greeting = `${pre} ${greeting}`;
     }
     if (SEARCH) greeting = cfg['search.greeting'] || 'מידע על חנויות ועסקים. אמרו את שם המקום והעיר, ומה תרצו לדעת: שעות פתיחה, טלפון או כתובת. דברו אחרי הצליל, ובסיום הקישו סולמית.';
     return reply(recordRead(await say(greeting, { cache: true, rate: cfg['voice.answerRate'] ?? 8 }), 1));
@@ -366,6 +377,16 @@ async function handle(request, { mode = '' } = {}) {
       : {};
     const isAdmin = Boolean(role.is_admin);
     const exempt = Boolean(role.no_filter) || isAdmin;
+    // ---- תזכורות בצינתוק ("תזכיר לי ב-5 להתפלל") ----
+    if (!SEARCH && !phone.startsWith('hidden')) {
+      const rem = await reminderTurn({ transcript, phone, callId, n, sys, did: p.ApiDID || p.ApiRealDID || '' }).catch((e) => { logError('reminder', e); return null; });
+      if (rem) {
+        if (hasDb) await saveTurn(callId, phone, transcript, rem.text).catch(() => {});
+        const a1 = await say(rem.text, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 });
+        if (rem.goTo) return reply(`id_list_message=${a1}&go_to_folder=${rem.goTo}`);
+        return reply(`id_list_message=${a1}&` + recordRead(await say(NEXT_Q, { cache: true }), n + 1));
+      }
+    }
     // ---- מצב ניהול קולי (רק מספר שמוגדר כמנהל בשרת) ----
     if (isAdmin && !SEARCH) {
       const { adminTurn } = await import('../../../lib/adminagent.js');

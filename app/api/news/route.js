@@ -241,6 +241,16 @@ async function handle(request) {
       const { nakdanTest } = await import('../../../lib/nakdan.js');
       return Response.json(await nakdanTest(p.q || undefined));
     }
+    if (p.aidiag === 'rem') {
+      // בדיקת תזכורות: פענוח בקשה (בלי לשמור), או שליחה עכשיו (run=1)
+      const R = await import('../../../lib/reminders.js');
+      if (p.run === '1') return Response.json(await R.runDue());
+      const { parseReminder } = await import('../../../lib/reminder-bot.js');
+      const now = R.israelNowParts();
+      const out = [];
+      for (const t of String(p.q || '').split('|').filter(Boolean)) { const t0 = Date.now(); out.push({ t, ...(await parseReminder(t)), ms: Date.now() - t0 }); }
+      return Response.json({ now, out });
+    }
     if (p.aidiag === 'mod') {
       const tests = String(p.q || '').split('|').filter(Boolean);
       const out = [];
