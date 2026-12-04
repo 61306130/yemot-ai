@@ -248,6 +248,13 @@ async function handle(request) {
       if (p.list === '1') {
         const { sql } = await import('../../../lib/db.js');
         return Response.json({
+          reminders: await sql`select id, right(phone, 4) as phone, sys, caller_id, text, at, daily, active, last_sent, heard, last_error from reminders order by id desc limit 20`,
+          registered: await sql`select right(phone, 4) as phone, sys, created_at from tz_registered order by created_at desc limit 20`,
+        });
+      }
+      if (p.list === '1') {
+        const { sql } = await import('../../../lib/db.js');
+        return Response.json({
           reminders: await sql`select id, phone, sys, caller_id, text, at, daily, active, last_sent, heard, last_error, created_at from reminders order by id desc limit 20`,
           registered: await sql`select * from tz_registered order by created_at desc limit 20`,
           msgs: await sql`select phone, role, text, created_at from messages where created_at > now() - interval '30 minutes' order by created_at desc limit 12`,
