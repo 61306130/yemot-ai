@@ -191,6 +191,8 @@ async function handle(request) {
 
       let res = {};
       try { res = JSON.parse(String(out).slice(String(out).indexOf('{'), String(out).lastIndexOf('}') + 1)); } catch {}
+      // המודל החזיר טקסט רגיל במקום JSON - משתמשים בו כתרגום
+      if (!res.translation && out && !String(out).includes('{')) res = { translation: String(out).trim() };
       const translation = String(res.translation || '').trim();
       if (!translation) throw new Error('תרגום ריק');
       const target = res.from === b.code ? a : b;
