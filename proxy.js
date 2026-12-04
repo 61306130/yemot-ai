@@ -2,6 +2,7 @@
 // (ברירת מחדל ADMIN_HOST = mivzak360.site). בכל דומיין אחר, ובכל נתיב אחר - "לא נמצא".
 // גם ה-API של אתר הניהול (/api/admin) עונה רק מאותו דומיין.
 // השלוחות של ימות (/api/yemot, /api/news ...) לא מושפעות.
+// כל שאר הכתובות בדומיין הניהול (ו-www שלו) מציגות את אתר הבית של מבזק (Render).
 import { NextResponse } from 'next/server';
 
 export const config = { matcher: ['/((?!_next/|icon|favicon).*)'] };
@@ -36,6 +37,11 @@ export function proxy(req) {
     const url = req.nextUrl.clone();
     url.pathname = '/admin' + p.slice(secret.length + 1);
     return NextResponse.rewrite(url);
+  }
+  // שאר הדומיין של הניהול (וגם www) = אתר הבית של מבזק ב-Render
+  const site = String(process.env.HOME_SITE_URL || 'https://mivzak360-ydkd.onrender.com').replace(/\/+$/, '');
+  if (site && (onAdminHost || host === 'www.' + adminHost)) {
+    return NextResponse.rewrite(new URL(p + req.nextUrl.search, site));
   }
   if (p === '/' || p === '/admin' || p.startsWith('/admin/') || p === `/${secret}` || p.startsWith(`/${secret}/`)) return notFound();
   return NextResponse.next();
