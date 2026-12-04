@@ -245,6 +245,20 @@ async function handle(request) {
       // בדיקת תזכורות: פענוח בקשה (בלי לשמור), או שליחה עכשיו (run=1)
       const R = await import('../../../lib/reminders.js');
       if (p.run === '1') return Response.json(await R.runDue());
+      if (p.cron) {
+        const { hostsSchedules } = await import('../../../lib/cfworkers.js');
+        return Response.json(await hostsSchedules(p.cron === 'install'));
+      }
+      if (p.tz) {
+        // רשימות הצינתוקים במערכת הראשית + שלוחת רישום
+        const tok = process.env.YEMOT_TOKEN;
+        const api = (cmd, q) => fetch('https://www.call2all.co.il/ym/api/' + cmd, { method: 'POST', body: new URLSearchParams({ token: tok, ...q }) }).then((r) => r.json()).catch((e) => ({ error: String(e) }));
+        return Response.json({
+          lists: await api('TzintukimListManagement', { action: 'getlists' }),
+          entries: p.tz !== '1' ? await api('TzintukimListManagement', { action: 'getlistEnteres', TzintukimList: p.tz }) : null,
+          dir: await api('GetIVR2Dir', { path: 'ivr2:/9875' }),
+        });
+      }
       if (p.list === '1') {
         const { sql } = await import('../../../lib/db.js');
         return Response.json({
