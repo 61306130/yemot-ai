@@ -1639,7 +1639,7 @@ function Voting({ api, notify }) {
       </div>
       <div className="card glass" style={{ marginBottom: 14 }}>
         <div className="ch"><div><h3>ציוני שופטים ותוצאה משולבת</h3>
-          <p>שופטים 0–40 לכל מתמודד · כל מתמודד מתוך 100: שופטים עד 60 (40 מלא = 60), מאזינים עד 40 (כל קול שווה 40 חלקי מספר המצביעים){d.combined?.missing?.length ? ` · חסר ציון ל-${d.combined.missing.length} מתמודדים` : ''}</p></div>
+          <p>שופטים 0–40 לכל מתמודד · משקל 60/40: 60 נקודות שופטים מתחלקות לפי הציונים, 40 נקודות מאזינים לפי הקולות{d.combined?.missing?.length ? ` · חסר ציון ל-${d.combined.missing.length} מתמודדים` : ''}</p></div>
           <button className="btn sm" onClick={saveJudges}>שמור ציונים</button></div>
         {!d.combined?.rows?.length ? <Empty text="אין מתמודדים" /> : (
           <div style={{ overflowX: 'auto' }}>
