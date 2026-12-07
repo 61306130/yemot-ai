@@ -124,6 +124,10 @@ async function handle(request) {
       const pk = p.pick ? await ai.quickAnswer('The user said (in Hebrew) which two languages they want to translate between. Return JSON only: {"a":{"he":"","en":"","code":""},"b":{...}}. If only one language was said, the other is Hebrew (code he).', [{ role: 'user', text: String(p.pick) }]) : null;
       return Response.json({ ms: Date.now() - t, out: r.text, by: r.provider, mod: m, pick: pk?.text });
     }
+    if (p.aidiag === 'geo') {
+      const tl = await import('../../../lib/transit.js');
+      return Response.json(await tl.geocode({ name: String(p.name || ''), city: String(p.city || '') }).catch((e) => ({ error: String(e.message) })));
+    }
     if (p.aidiag === 'transit') {
       const t = Date.now();
       const tr = await import('../transit/route.js');
