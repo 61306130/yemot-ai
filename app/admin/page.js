@@ -1606,6 +1606,14 @@ function Voting({ api, notify }) {
     } catch (e) { notify(e.message, 'err'); }
   };
   const addRow = () => setCands((p) => p.length >= 30 ? p : [...p, { num: p.length + 1, name: '' }]);
+  const [judges, setJudges] = useState({});
+  useEffect(() => { if (d?.combined) setJudges(Object.fromEntries(d.combined.rows.map((r) => [r.num, r.judge ?? '']))); }, [d]);
+  const saveJudges = async () => {
+    try {
+      await api('voting/judges', { method: 'POST', body: { scores: Object.entries(judges).map(([num, score]) => ({ num: Number(num), score: score === '' ? '' : Number(score) })) } });
+      notify('ציוני השופטים נשמרו'); reload();
+    } catch (e) { notify(e.message, 'err'); }
+  };
 
   if (err) return <><Head title="הצבעה" /><div className="card glass"><Empty text={err} /></div></>;
   if (!d) return <><Head title="הצבעה" /><Loading /></>;
@@ -1628,6 +1636,23 @@ function Voting({ api, notify }) {
             <button className={`btn sm ${d.config.mode === 'numbers' ? 'ghost' : ''}`} onClick={() => setMode('names')}>רגילה (שמות)</button>
             <button className={`btn sm ${d.config.mode === 'numbers' ? '' : 'ghost'}`} onClick={() => setMode('numbers')}>בהקשה (מספרים)</button>
           </div></div>
+      </div>
+      <div className="card glass" style={{ marginBottom: 14 }}>
+        <div className="ch"><div><h3>ציוני שופטים ותוצאה משולבת</h3>
+          <p>שופטים 0–40 לכל מתמודד · משקל: שופטים 60%, מאזינים 40% · כל חלק לפי חלקו היחסי מהסך{d.combined?.missing?.length ? ` · חסר ציון ל-${d.combined.missing.length} מתמודדים` : ''}</p></div>
+          <button className="btn sm" onClick={saveJudges}>שמור ציונים</button></div>
+        {!d.combined?.rows?.length ? <Empty text="אין מתמודדים" /> : (
+          <div style={{ overflowX: 'auto' }}>
+            <style>{`.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:right;white-space:nowrap}.tbl th{opacity:.7;font-weight:600;font-size:13px}`}</style>
+            <table className="tbl"><thead><tr><th>#</th><th>מתמודד</th><th>ציון שופטים (0–40)</th><th>קולות מאזינים</th><th>נק' שופטים (60)</th><th>נק' מאזינים (40)</th><th>סה"כ</th></tr></thead>
+              <tbody>{d.combined.rows.map((r, i) => (
+                <tr key={r.num}>
+                  <td>{r.num}</td><td>{i === 0 && r.final > 0 ? '👑 ' : ''}{r.name}</td>
+                  <td><input className="inp" style={{ width: 80, padding: '6px 8px' }} type="number" min="0" max="40" value={judges[r.num] ?? ''}
+                    onChange={(e) => setJudges((p) => ({ ...p, [r.num]: e.target.value }))} /></td>
+                  <td>{r.votes}</td><td>{r.judgePts}</td><td>{r.listenerPts}</td><td><b>{r.final}</b></td>
+                </tr>))}</tbody></table>
+          </div>)}
       </div>
       <div className="grid cols">
         {/* תוצאות */}

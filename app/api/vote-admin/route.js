@@ -13,7 +13,7 @@ const speak = (t, o = {}) => (VT ? say(t, { ...o, token: VT }) : Promise.resolve
 import { transcribe } from '../../../lib/ai.js';
 import { loadState, saveState, getSetting, logError } from '../../../lib/store.js';
 import {
-  getConfig, getCandidates, getResults, setOpen, resetVotes, resetAll, setCandidate, MAX_CANDIDATES, setMode, voteOf,
+  getConfig, getCandidates, getResults, setOpen, resetVotes, resetAll, setCandidate, MAX_CANDIDATES, setMode, voteOf, setJudgeScore, getCombined,
 } from '../../../lib/voting.js';
 import { warmVoting } from '../../../lib/voting-voice.js';
 import { bg } from '../../../lib/bg.js';
@@ -49,6 +49,8 @@ const MENU =
   'לאיפוס מלא של הקולות וגם של שמות המתמודדים, הקישו 6. ' +
   'להחלפת אופן ההצבעה, בין הקראת שמות להקשת מספר בלבד, הקישו 7. ' +
   'לבדיקה למי הצביע מספר טלפון מסוים, הקישו 8. ' +
+  'להזנת ציוני השופטים, הקישו 9. ' +
+  'לשמיעת התוצאה המשולבת של השופטים והמאזינים, הקישו כוכבית. ' +
   'לשמיעת התפריט שוב, הקישו 0.';
 
 async function handle(request) {
@@ -130,6 +132,26 @@ async function handle(request) {
       st = { stage: 'menu' };
       await saveState(key, st);
       return reply(tapRead([await dyn(`מתמודד מספר ${num}: ${name}.`), await fixed('להגדרת מתמודד נוסף הקישו 4. לתפריט הקישו 0')], next));
+    }
+
+    // ---------- ציוני שופטים: מספר מתמודד ואז ציון ----------
+    if (st.stage === 'judge_num') {
+      const num = Number(String(input || '').replace(/\D/g, ''));
+      if (!num) { st = { stage: 'menu' }; await saveState(key, st); return reply(tapRead([await fixed(MENU)], next)); }
+      const c = (await getCandidates()).find((x) => x.num === num);
+      if (!c) return reply(digitsRead([await dyn(`אין מתמודד במספר ${num}. הקישו מספר מתמודד וסולמית, או אפס לחזרה לתפריט`)], next, { min: 1, max: 2, secWait: 15 }));
+      st = { stage: 'judge_score', num };
+      await saveState(key, st);
+      return reply(digitsRead([await dyn(`${c.name}. הקישו את ציון השופטים, מאפס עד ארבעים, ובסיום סולמית`)], next, { min: 1, max: 2, secWait: 20 }));
+    }
+    if (st.stage === 'judge_score') {
+      const raw = String(input || '').replace(/\D/g, '');
+      const r = raw === '' ? 'badscore' : await setJudgeScore(st.num, Number(raw));
+      if (r !== 'ok') return reply(digitsRead([await fixed('הציון צריך להיות בין אפס לארבעים. הקישו שוב, ובסיום סולמית')], next, { min: 1, max: 2, secWait: 20 }));
+      const name = (await getCandidates()).find((x) => x.num === st.num)?.name || `מתמודד ${st.num}`;
+      st = { stage: 'judge_num' };
+      await saveState(key, st);
+      return reply(digitsRead([await dyn(`נשמר: ${name}, ${raw} נקודות. למתמודד הבא הקישו את מספרו וסולמית. לסיום הקישו אפס וסולמית`)], next, { min: 1, max: 2, secWait: 20 }));
     }
 
     // ---------- בדיקה למי הצביע מספר ----------
@@ -214,6 +236,22 @@ async function handle(request) {
         ? 'אופן ההצבעה הוחלף להקשה: המצביעים ישמעו רק בקשה להקיש את מספר המתמודד, בלי הקראת השמות.'
         : 'אופן ההצבעה הוחלף לרגיל: המצביעים ישמעו את רשימת שמות המתמודדים.';
       return reply(tapRead([await fixed(msg), await fixed(MENU)], next));
+    }
+    if (choice === '9') {
+      st = { stage: 'judge_num' };
+      await saveState(key, st);
+      return reply(digitsRead([await fixed('הזנת ציוני שופטים. הקישו את מספר המתמודד, ובסיום סולמית')], next, { min: 1, max: 2, secWait: 20 }));
+    }
+    if (choice === '*') {
+      const c = await getCombined();
+      if (!c.rows.length) return reply(tapRead([await fixed('אין מתמודדים.'), await fixed(MENU)], next));
+      const say1 = (x) => String(Math.round(x * 10) / 10);
+      let text = `התוצאה המשולבת: שופטים שישים אחוז, מאזינים ארבעים אחוז. `;
+      if (c.missing.length) text += `שימו לב: חסר ציון שופטים ל${c.missing.length === 1 ? 'מתמודד אחד' : `־${c.missing.length} מתמודדים`}. `;
+      const [a, b] = c.rows;
+      text += b && a.final === b.final ? `יש תיקו במקום הראשון, עם ${say1(a.final)} נקודות. ` : `במקום הראשון: ${a.name}, עם ${say1(a.final)} נקודות! `;
+      text += 'הפירוט: ' + c.rows.map((r) => `${r.name}: ${say1(r.final)} נקודות, מהן ${say1(r.judgePts)} מהשופטים ו־${say1(r.listenerPts)} מהמאזינים`).join('. ') + '.';
+      return reply(tapRead([await dyn(text), await fixed(MENU)], next));
     }
     if (choice === '8') {
       st = { stage: 'check_num' };

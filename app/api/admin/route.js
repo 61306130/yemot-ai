@@ -9,7 +9,7 @@ import { runPodcast } from '../../../lib/podcast.js';
 import { getBulletin, refreshBulletin } from '../../../lib/news.js';
 import {
   getConfig, getCandidates, setCandidate, clearCandidates, setOpen, setTitle, resetVotes, resetAll, getResults,
-  getVoters, setMode,
+  getVoters, setMode, setJudgeScore, clearJudgeScore, getCombined,
 } from '../../../lib/voting.js';
 import { say, speakToPath, previewVoice, cloudTtsUsage } from '../../../lib/voice.js';
 import { runCleanup } from '../../../lib/cleanup.js';
@@ -247,7 +247,19 @@ async function handle(request, ctx, internal = false) {
     // ----- הצבעה -----
     if (path === 'voting' && method === 'GET') {
       const { config, results, total } = await getResults();
-      return json({ config, candidates: await getCandidates(), results, total });
+      return json({ config, candidates: await getCandidates(), results, total, combined: await getCombined() });
+    }
+    if (path === 'voting/judges' && method === 'POST') {
+      // { scores: [{num, score}] } - score ריק = מחיקה
+      const { scores = [] } = await body(request);
+      const bad = [];
+      for (const s of scores) {
+        if (s.score === '' || s.score === null || s.score === undefined) { await clearJudgeScore(s.num); continue; }
+        const r = await setJudgeScore(s.num, s.score);
+        if (r !== 'ok') bad.push(s.num);
+      }
+      if (bad.length) return json({ error: `ציון לא תקין (0-40) למתמודדים: ${bad.join(', ')}` }, 400);
+      return json({ ok: true, combined: await getCombined() });
     }
     if (path === 'voting/voters' && method === 'GET') {
       return json(await getVoters(new URL(request.url).searchParams.get('round')));
