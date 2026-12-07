@@ -9,6 +9,18 @@
       "schedule": "0 12 * * *"
     },
     {
+      "path": "/api/podcast?retry=18",
+      "schedule": "0 18 * * 0-4"
+    },
+    {
+      "path": "/api/podcast?retry=16",
+      "schedule": "0 16 * * 0-4"
+    },
+    {
+      "path": "/api/podcast?retry=14",
+      "schedule": "0 14 * * 0-4"
+    },
+    {
       "path": "/api/cleanup",
       "schedule": "30 1 * * *"
     }
