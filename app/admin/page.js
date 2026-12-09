@@ -2380,6 +2380,8 @@ function System({ api, notify, pulse }) {
   const [eq, setEq] = useState('');
   const [group, setGroup] = useState(true);
   const [openE, setOpenE] = useState(null);
+  const [fq, setFq] = useState('');
+  const [view, setView] = useState('errors');
   const runClean = async () => {
     setCleaning(true);
     try { await api('cleanup/run', { method: 'POST' }); notify('הניקוי הסתיים'); reloadC(); } catch (ex) { notify(ex.message, 'err'); }
@@ -2389,8 +2391,10 @@ function System({ api, notify, pulse }) {
     if (!confirm('לנקות את כל יומן השגיאות?')) return;
     try { await api('errors', { method: 'DELETE' }); notify('היומן נוקה'); reloadE(); } catch (ex) { notify(ex.message, 'err'); }
   };
-  const errs = e?.errors || [];
   const catOf = (x) => x.source.split(':')[0];
+  const NOT_ERR = new Set(['filter', 'reminder-sent']);
+  const errs = (e?.errors || []).filter((x) => !NOT_ERR.has(catOf(x)));
+  const fl = (e?.errors || []).filter((x) => catOf(x) === 'filter');
   const now = Date.now();
   const e24 = errs.filter((x) => now - new Date(x.created_at) < 864e5);
   const cats = {};
@@ -2411,12 +2415,48 @@ function System({ api, notify, pulse }) {
   const ttsCap = tts?.free ? tts.free * Math.max(1, tts.chars?.length || 1) : 0;
   const health = e24.length === 0 ? ['מצוין', 'ok'] : e24.length < 10 ? ['תקין', 'ok'] : e24.length < 40 ? ['דורש תשומת לב', 'warn'] : ['בעייתי', 'bad'];
   const st = pulse?.status || {};
+  const fl24 = fl.filter((x) => now - new Date(x.created_at) < 864e5);
+  const flHours = Array(24).fill(0);
+  fl24.forEach((x) => { const h = Math.floor((now - new Date(x.created_at)) / 36e5); if (h < 24) flHours[23 - h]++; });
+  const flShown = fl.filter((x) => !fq || x.message.includes(fq));
+  const flPeople = new Set(fl24.map((x) => (x.message.match(/0\d{8,9}/) || [''])[0]).filter(Boolean)).size;
   return (
     <>
       <Head title="בריאות המערכת" sub="שגיאות, ספקי AI, מכסות ותחזוקה — הכל במקום אחד" right={<button className="btn ghost sm" onClick={() => { reloadE(); reloadU(); reloadC(); }}>רענון</button>} />
+      <div className="vt-tabs">{[['errors', `⚠️ תקלות במערכת${e ? ` · ${errs.filter((x) => now - new Date(x.created_at) < 864e5).length}` : ''}`], ['filter', `🛡️ סינון תכנים${e ? ` · ${fl24.length}` : ''}`]].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div>
+      {view === 'filter' ? (
+        <>
+          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
+            <div className="kp glass"><div className="kh">נחסמו ב-24 שעות</div><div className="kv"><CountUp v={fl24.length} /></div><div className="kd">שאלות או תשובות שלא עברו</div></div>
+            <div className="kp glass"><div className="kh">מתקשרים שנחסמו</div><div className="kv"><CountUp v={flPeople} /></div><div className="kd">ביממה האחרונה</div></div>
+            <div className="kp glass"><div className="kh">סה״כ ביומן</div><div className="kv"><CountUp v={fl.length} /></div><div className="kd">זה לא נחשב תקלה — הסינון עובד כמו שצריך</div></div>
+          </div>
+          <div className="card glass" style={{ marginBottom: 16 }}>
+            <div className="ch"><div><h3>חסימות לפי שעה</h3><p>24 השעות האחרונות · הימני = עכשיו</p></div></div>
+            <MiniBars data={flHours} labels={flHours.map((_, i) => (i === 23 ? 'עכשיו' : `-${23 - i}`))} every={4} />
+          </div>
+          <div className="card glass" style={{ marginBottom: 16 }}>
+            <div className="ch"><div><h3>🛡️ יומן סינון תכנים</h3><p>{flShown.length} חסימות · לחיצה פותחת את הפירוט המלא</p></div>
+              <input className="inp" style={{ maxWidth: 240 }} value={fq} onChange={(ev) => setFq(ev.target.value)} placeholder="חיפוש לפי טלפון או מילה" /></div>
+            {errE ? <Empty text={errE} /> : !e ? <Loading /> : !flShown.length ? <Empty icon="🛡️" text="אין חסימות" /> : (
+              <div className="rows" style={{ maxHeight: 560, overflowY: 'auto' }}>
+                {flShown.map((x, i) => (
+                  <div className="row" key={i} style={{ alignItems: 'flex-start', cursor: 'pointer' }} onClick={() => setOpenE(openE === 'f' + i ? null : 'f' + i)}>
+                    <span className="tag warn" style={{ flex: '0 0 auto' }}>{x.message.startsWith('בדיקה חכמה') ? 'בדיקה חכמה' : 'מילה חסומה'}</span>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="mt" style={{ color: 'var(--txt)', fontSize: 13, wordBreak: 'break-word', whiteSpace: openE === 'f' + i ? 'pre-wrap' : 'normal' }}>{openE === 'f' + i ? x.message : x.message.split('\n')[0].slice(0, 180)}</div>
+                      <div className="mt">{timeAgo(x.created_at)}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      ) : <>
       <div className="kgrid">
-        <div className="kp glass"><div className="kh"><span>מצב כללי</span></div><div className="kv" style={{ fontSize: 26 }}><span className={`tag ${health[1]}`} style={{ fontSize: 16, padding: '6px 14px' }}>{health[0]}</span></div><div className="kd">לפי השגיאות ביממה</div></div>
-        <div className="kp glass"><div className="kh"><span>שגיאות 24 שעות</span></div><div className="kv"><CountUp v={e24.length} /></div><div className="kd">{catList.length} סוגים שונים</div></div>
+        <div className="kp glass"><div className="kh"><span>מצב כללי</span></div><div className="kv" style={{ fontSize: 26 }}><span className={`tag ${health[1]}`} style={{ fontSize: 16, padding: '6px 14px' }}>{health[0]}</span></div><div className="kd">לפי התקלות ביממה (בלי סינון תכנים)</div></div>
+        <div className="kp glass"><div className="kh"><span>תקלות 24 שעות</span></div><div className="kv"><CountUp v={e24.length} /></div><div className="kd">{catList.length} סוגים שונים</div></div>
         <div className="kp glass"><div className="kh"><span>השכיחה ביותר</span></div><div className="kv" style={{ fontSize: 20 }}>{catList[0] ? (SRC[catList[0][0]] || catList[0][0]) : '—'}</div><div className="kd">{catList[0] ? `${catList[0][1]} פעמים` : 'אין'}</div></div>
         <div className="kp glass"><div className="kh"><span>בקשות AI היום</span></div><div className="kv"><CountUp v={totalReq} /></div><div className="kd">{new Set(usage.map((x) => x.provider)).size} ספקים פעילים</div></div>
         <div className="kp glass"><div className="kh"><span>מפתחות</span></div><div className="kv">{(u?.groq || 0) + (u?.geminiKeys || 0)}</div><div className="kd">Groq {u?.groq || 0} · Gemini {u?.geminiKeys || 0}</div></div>
@@ -2441,7 +2481,7 @@ function System({ api, notify, pulse }) {
         </div>
       </div>
       <div className="card glass" style={{ marginBottom: 16 }}>
-        <div className="ch"><div><h3>יומן שגיאות</h3><p>{rows.length} רשומות מוצגות{group ? ' · כפילויות מקובצות' : ''} · לחיצה פותחת את ההודעה המלאה</p></div>
+        <div className="ch"><div><h3>יומן תקלות</h3><p>{rows.length} רשומות מוצגות{group ? ' · כפילויות מקובצות' : ''} · לחיצה פותחת את ההודעה המלאה</p></div>
           <div style={{ display: 'flex', gap: 6 }}>
             <button className={`btn sm ${group ? '' : 'ghost'}`} onClick={() => setGroup(!group)}>קיבוץ כפילויות</button>
             {errs.length ? <button className="btn danger sm" onClick={clear}>ניקוי היומן</button> : null}</div></div>
@@ -2467,6 +2507,7 @@ function System({ api, notify, pulse }) {
           </div>
         )}
       </div>
+      </>}
       <div className="grid cols" style={{ marginBottom: 16 }}>
         <div className="card glass">
           <div className="ch"><div><h3>מנועי AI היום</h3><p>חלוקת הבקשות בין הספקים בכל משימה</p></div></div>
