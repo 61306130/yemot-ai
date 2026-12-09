@@ -165,7 +165,8 @@ async function handle(request, ctx, internal = false) {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');
       if (phone) return json({ profile: await callerProfile(phone) });
-      return json({ users: await searchCallers(u.searchParams.get('q') || '') });
+      const { callerCounts } = await import('../../../lib/admin.js');
+      return json({ users: await searchCallers(u.searchParams.get('q') || '', 60, u.searchParams.get('f') || 'all', u.searchParams.get('s') || 'recent'), counts: await callerCounts() });
     }
     if (path === 'calls') {
       const u = new URL(request.url);

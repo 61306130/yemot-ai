@@ -68,7 +68,8 @@ input,textarea,select{font-family:inherit}
 .main{padding:8px 10px 40px;min-width:0;animation:fade .5s both}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 .head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:6px 4px 22px;flex-wrap:wrap}
-.head h2{margin:0;font-size:27px;font-weight:800;letter-spacing:-.6px}
+.head h2{margin:0;font-size:28px;font-weight:900;letter-spacing:-.7px}
+.head h2::after{content:'';display:block;width:42px;height:4px;border-radius:4px;background:var(--grad);margin-top:8px}
 .head .sub{color:var(--muted);font-size:13.5px;margin-top:2px}
 .live{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);background:var(--panel);
   border:1px solid var(--line);padding:7px 13px;border-radius:30px}
@@ -226,13 +227,15 @@ html[data-dense=1] .card{padding:16px}html[data-dense=1] .head{margin-bottom:14p
 .qa{display:flex;gap:8px;flex-wrap:wrap}
 .kp{padding:18px 18px 14px;border-radius:var(--radius);position:relative;overflow:hidden;animation:rise .5s both;transition:.25s}
 .kp:hover{transform:translateY(-3px)}
+.kp .kh{color:var(--muted);font-size:13px;font-weight:600}.kp .kv{font-size:32px;font-weight:900;letter-spacing:-1px;margin-top:10px;line-height:1.1;font-variant-numeric:tabular-nums}.kp .kd{font-size:12px;color:var(--muted);margin-top:6px}
 .kp .t{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600}
 .kp .t .ic{width:30px;height:30px;padding:6px;border-radius:10px;background:var(--panel2)}
 .kp .v{font-size:34px;font-weight:900;letter-spacing:-1px;margin-top:10px;line-height:1;font-variant-numeric:tabular-nums}
 .kp .dl{font-size:12px;font-weight:700;margin-top:6px}
 .kp .dl.up{color:var(--ok)}.kp .dl.dn{color:var(--bad)}.kp .dl.eq{color:var(--muted)}
 .kp svg.sp{position:absolute;left:0;bottom:0;width:100%;height:46px;opacity:.55;pointer-events:none}
-.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:16px}
+.kgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:16px}
+@media(max-width:1300px){.kgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.kgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .feed{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow:auto;padding-inline-end:4px}
 .fi{display:flex;gap:11px;padding:10px 12px;border-radius:14px;background:var(--panel2);animation:rise .35s both}
 .fi .av{width:34px;height:34px;border-radius:11px;flex:0 0 auto;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;background:var(--grad)}
@@ -565,6 +568,7 @@ function Dash({ onLogout, readOnly = false }) {
   let lastSec = '';
   return (
     <div className={`shell ${prefs.mini ? 'mini' : ''}`}>
+      <style>{VOTE_CSS}</style>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={`side glass ${open ? 'open' : ''}`}>
         <div className="brand">
@@ -689,6 +693,7 @@ function Head({ title, sub, right }) {
     </div>
   );
 }
+
 function Loading() { return <div className="loading"><span className="spin" /></div>; }
 function Empty({ icon = '∅', text }) { return <div className="empty"><div className="big">{icon}</div>{text}</div>; }
 const initials = (s) => (s || '').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('') || '•';
@@ -838,7 +843,7 @@ function Spark({ data }) {
 }
 function AreaChart({ a, b, upto }) {
   const W = 720, H = 220, m = Math.max(4, ...a, ...b);
-  const x = (i) => (i / 23) * W, y = (v) => H - 24 - (v / m) * (H - 40);
+  const x = (i) => 22 + (i / 23) * (W - 44), y = (v) => H - 24 - (v / m) * (H - 40);
   const path = (arr, n = 24) => arr.slice(0, n).map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
   const pa = path(a, upto + 1);
   const [hover, setHover] = useState(null);
@@ -854,7 +859,7 @@ function AreaChart({ a, b, upto }) {
         {[0, 6, 12, 18, 23].map((i) => <text key={i} x={x(i)} y={H - 4} fontSize="12" fill="var(--muted)" textAnchor="middle">{String(i).padStart(2, '0')}:00</text>)}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H - 24} stroke="var(--line2)" />}
       </svg>
-      {hover !== null && <div className="glass" style={{ position: 'absolute', top: 6, left: `${(hover / 23) * 100}%`, transform: 'translateX(-50%)', padding: '8px 12px', borderRadius: 12, fontSize: 12.5, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+      {hover !== null && <div className="glass" style={{ position: 'absolute', top: 6, left: `${3 + (hover / 23) * 94}%`, transform: 'translateX(-50%)', padding: '8px 12px', borderRadius: 12, fontSize: 12.5, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
         <b>{String(hover).padStart(2, '0')}:00</b> · היום {a[hover]} · אתמול {b[hover]}</div>}
     </div>
   );
@@ -1077,10 +1082,7 @@ function SystemsTab(props) {
   const [sub, setSub] = useState('list');
   return (
     <>
-      <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
-        <button className={`btn sm ${sub === 'list' ? '' : 'ghost'}`} onClick={() => setSub('list')}>מערכות שחוברו</button>
-        <button className={`btn sm ${sub === 'menu' ? '' : 'ghost'}`} onClick={() => setSub('menu')}>התפריט הראשי</button>
-      </div>
+      <div className="vt-tabs">{[['list', 'מערכות שחוברו'], ['menu', 'התפריט הראשי']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
       {sub === 'list' ? <Systems {...props} /> : <MenuTab {...props} />}
     </>
   );
@@ -1143,27 +1145,37 @@ function Systems({ api, notify }) {
         </div>} />
       {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (
         <>
-          <div className="grid stats" style={{ marginBottom: 16 }}>
+          <div className="kgrid">
             {tiles.map(([l, v, c], i) => (
-              <div className="stat glass" key={l} style={{ animationDelay: `${i * 60}ms` }}>
-                <div className="v" style={{ color: c }}>{v}</div><div className="l">{l}</div>
+              <div className="kp glass" key={l} style={{ animationDelay: `${i * 60}ms` }}>
+                <div className="kh">{l}</div><div className="kv" style={{ color: c }}>{typeof v === 'number' ? <CountUp v={v} /> : v}</div>
               </div>
             ))}
           </div>
-          <Domains api={api} notify={notify} />
-<CfAccounts api={api} />
           {all.length > 0 && (
-            <div className="card glass" style={{ marginBottom: 16 }}>
-              <div className="ch"><div><h3>שיחות בכל המערכות</h3><p>14 הימים האחרונים</p></div></div>
-              <MiniBars data={t.byDay || []} labels={dayLabels} every={2} />
+            <div className="grid cols" style={{ marginBottom: 16 }}>
+              <div className="card glass">
+                <div className="ch"><div><h3>שיחות בכל המערכות</h3><p>14 הימים האחרונים</p></div></div>
+                <MiniBars data={t.byDay || []} labels={dayLabels} every={2} />
+              </div>
+              <div className="card glass">
+                <div className="ch"><div><h3>🏆 המערכות הפעילות</h3><p>הכי הרבה שיחות השבוע</p></div></div>
+                {[...all].sort((p, q) => (q.week || 0) - (p.week || 0)).slice(0, 6).map((x, i, arr) => (
+                  <div key={x.did} style={{ marginBottom: 9, cursor: 'pointer' }} onClick={() => { setQ(String(x.did)); setOpen(x.did); }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}><b>{i === 0 ? '👑 ' : ''}{x.did} · {x.owner_name || 'ללא שם'}</b><span className="mt">{x.week || 0} שיחות</span></div>
+                    <div className="meter" style={{ marginTop: 0 }}><i style={{ width: `${((x.week || 0) / Math.max(1, arr[0].week || 0)) * 100}%` }} /></div>
+                  </div>))}
+              </div>
             </div>
           )}
+          <Domains api={api} notify={notify} />
+          <CfAccounts api={api} />
           <div className="card glass">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
               <input className="inp" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי מספר מערכת, שם או טלפון" />
-              {[['all', 'הכול'], ['problems', 'עם תקלה'], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['off', 'מושבתות']].map(([k, l]) => (
-                <button key={k} className={`btn sm ${filter === k ? '' : 'ghost'}`} onClick={() => setFilter(k)}>{l}</button>
-              ))}
+              <div className="vt-chips" style={{ margin: 0 }}>{[['all', 'הכול'], ['problems', 'עם תקלה'], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['off', 'מושבתות']].map(([k, l]) => (
+                <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
+              ))}</div>
             </div>
             {!list.length ? <Empty icon="🏗️" text={all.length ? 'אין מערכות שמתאימות לסינון' : 'עוד לא הוקמו מערכות'} /> : (
               <div className="rows">
@@ -1251,11 +1263,7 @@ function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="seg" style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        {[['users', 'משתמשים'], ['settings', 'הגדרות']].map(([k, l]) => (
-          <button key={k} className={`btn sm ${sub === k ? '' : 'ghost'}`} onClick={() => setSub(k)}>{l}</button>
-        ))}
-      </div>
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
       {sub === 'users' ? <BotUsers {...props} /> : <BotSettings {...props} />}
     </>
   );
@@ -1322,12 +1330,15 @@ function BotUsers({ api, notify }) {
   const [prof, setProf] = useState(null);
   const [open, setOpen] = useState(null);
   const [msgs, setMsgs] = useState(null);
+  const [filt, setFilt] = useState('all');
+  const [sort, setSort] = useState('recent');
+  const [counts, setCounts] = useState({});
   useEffect(() => {
     const t = setTimeout(async () => {
-      try { setList((await api(`users?q=${encodeURIComponent(q)}`)).users); } catch (e) { notify(e.message, 'err'); setList([]); }
-    }, 300);
+      try { const r = await api(`users?q=${encodeURIComponent(q)}&f=${filt}&s=${sort}`); setList(r.users); setCounts(r.counts || {}); } catch (e) { notify(e.message, 'err'); setList([]); }
+    }, 250);
     return () => clearTimeout(t);
-  }, [q, api]);
+  }, [q, filt, sort, api]);
   const pick = async (phone) => {
     setSel(phone); setProf(null); setOpen(null);
     try { setProf((await api(`users?phone=${encodeURIComponent(phone)}`)).profile); } catch (e) { notify(e.message, 'err'); }
@@ -1352,7 +1363,13 @@ function BotUsers({ api, notify }) {
           {sel && prof === null ? <Loading /> : !sel ? <Empty icon="🔎" text="בחרו משתמש מהרשימה כדי לראות את הנתונים שלו" /> : !c ? <Empty text="המשתמש לא נמצא" /> : (
             <>
               <div className="ch">
-                <div><h3>{c.name || 'ללא שם'} {c.blocked && <span className="tag bad">חסום</span>}</h3><p>{fmtPhone(c.phone)}</p></div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <div className="av" style={{ width: 56, height: 56, borderRadius: 18, fontSize: 20, display: 'grid', placeItems: 'center', fontWeight: 800, color: '#fff', background: c.blocked ? 'linear-gradient(135deg,#ff5c6c,#ff2d55)' : 'var(--grad)' }}>{initials(c.name) || '•'}</div>
+                  <div><h3 style={{ fontSize: 20 }}>{c.name || 'ללא שם'}</h3><p style={{ direction: 'ltr', textAlign: 'right' }}>{fmtPhone(c.phone)}</p>
+                    <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                      {c.blocked && <span className="tag bad">מושבת</span>}{c.is_admin && <span className="tag warn">מנהל</span>}{c.no_filter && <span className="tag">בלי סינון</span>}
+                      {new Date(c.first_call_at) > Date.now() - 7 * 864e5 && <span className="tag ok">חדש השבוע</span>}</div></div>
+                </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button className="btn ghost sm" onClick={rename}>עריכת שם</button>
                   <button className={`btn sm ${c.blocked ? 'ghost' : 'danger'}`} onClick={async () => {
@@ -1420,13 +1437,28 @@ function BotUsers({ api, notify }) {
           )}
         </div>
         <div className="card glass">
-          <input className="inp" style={{ marginBottom: 14 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי שם או מספר טלפון" />
+          <div style={{ position: 'relative', marginBottom: 12 }}>
+            <input className="inp" style={{ paddingInlineStart: 40 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי שם או מספר טלפון" />
+            <span style={{ position: 'absolute', insetInlineStart: 13, top: 12, color: 'var(--muted)' }}><Icon d={I.search} s={18} /></span>
+          </div>
+          <div className="vt-chips" style={{ marginBottom: 10 }}>
+            {[['all', 'כולם'], ['today', 'פעילים היום'], ['new', 'חדשים'], ['named', 'עם שם'], ['admins', 'מנהלים'], ['nofilter', 'בלי סינון'], ['blocked', 'מושבתים']].map(([k, l]) => (
+              <button key={k} className={filt === k ? 'on' : ''} onClick={() => setFilt(k)}>{l}{counts[k] !== undefined && <span style={{ opacity: 0.6, marginInlineStart: 5 }}>{counts[k]}</span>}</button>))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, color: 'var(--muted)', fontSize: 12.5 }}>
+            <span>מיון:</span>
+            <select className="inp" style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }} value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="recent">פעילות אחרונה</option><option value="calls">הכי הרבה שיחות</option><option value="new">הצטרפו לאחרונה</option><option value="name">לפי שם</option>
+            </select>
+            <span style={{ marginInlineStart: 'auto' }}>{list ? `${list.length} מוצגים` : ''}</span>
+          </div>
           {!list ? <Loading /> : !list.length ? <Empty icon="👤" text="לא נמצאו משתמשים" /> : (
-            <div className="rows">
+            <div className="rows" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
               {list.map((u) => (
-                <div key={u.phone} className="row" style={{ cursor: 'pointer', outline: sel === u.phone ? '1px solid rgba(124,92,255,.6)' : 'none' }} onClick={() => pick(u.phone)}>
-                  <div className="av">{initials(u.name) || '•'}</div>
-                  <div><div className="nm">{who(u)}</div><div className="mt">{whoSub(u)} · {u.calls_count} שיחות · {u.questions} שאלות</div></div>
+                <div key={u.phone} className="row" style={{ cursor: 'pointer', background: sel === u.phone ? 'color-mix(in srgb, var(--a1) 14%, transparent)' : undefined }} onClick={() => pick(u.phone)}>
+                  <div className="av" style={u.blocked ? { background: 'linear-gradient(135deg,#ff5c6c,#ff2d55)' } : undefined}>{initials(u.name) || '•'}</div>
+                  <div style={{ minWidth: 0 }}><div className="nm">{who(u)} {u.is_admin && <span className="tag warn" style={{ fontSize: 10.5 }}>מנהל</span>}{u.blocked && <span className="tag bad" style={{ fontSize: 10.5 }}>מושבת</span>}</div>
+                    <div className="mt">{whoSub(u)} · {u.calls_count} שיחות · {u.questions} שאלות</div></div>
                   <div className="end">{timeAgo(u.last_call_at)}</div>
                 </div>
               ))}
@@ -1472,6 +1504,7 @@ function BotSettings({ api, notify }) {
   const [s, setS] = useState(null);
   useEffect(() => { if (d?.settings) setS(d.settings); }, [d]);
   const up = (k, v) => setS((p) => ({ ...p, [k]: v }));
+  const dirty = !!(s && d?.settings && JSON.stringify(s) !== JSON.stringify(d.settings));
   const save = async () => {
     try {
       await api('settings', { method: 'POST', body: {
@@ -1484,9 +1517,16 @@ function BotSettings({ api, notify }) {
         'bot.vertex': s['bot.vertex'] !== false,
         'bot.filter': s['bot.filter'] !== false, 'bot.filterSmart': s['bot.filterSmart'] !== false, 'bot.filterWords': s['bot.filterWords'] || '', 'bot.filterReply': s['bot.filterReply'] || '',
       } });
-      notify('ההגדרות נשמרו');
+      notify('ההגדרות נשמרו'); reload();
     } catch (e) { notify(e.message, 'err'); }
   };
+  // סרגל שמירה צף כשיש שינויים שלא נשמרו
+  const SaveBar = () => dirty ? (
+    <div className="glass" style={{ position: 'fixed', bottom: 22, left: '50%', transform: 'translateX(-50%)', zIndex: 60, display: 'flex', alignItems: 'center', gap: 14, padding: '12px 14px 12px 20px', borderRadius: 18, animation: 'rise .3s both', boxShadow: '0 20px 60px rgba(0,0,0,.45)' }}>
+      <span style={{ fontWeight: 600, fontSize: 14 }}>● יש שינויים שלא נשמרו</span>
+      <button className="btn ghost sm" onClick={() => setS(d.settings)}>ביטול</button>
+      <button className="btn sm" onClick={save}>שמירה</button>
+    </div>) : null;
   if (err) return <><Head title="הגדרות הבוט" /><div className="card glass"><Empty text={err} /></div></>;
   if (!s) return <><Head title="הגדרות הבוט" /><Loading /></>;
   const voices = [
@@ -1515,22 +1555,24 @@ function BotSettings({ api, notify }) {
   ];
   return (
     <>
-      <Head title="הגדרות הבוט" sub="שלוחה 1 · התנהגות בוטי" right={<button className="btn" onClick={save}>שמירה</button>} />
+      <SaveBar />
+      <Head title="הגדרות הבוט" sub="שלוחה 1 · התנהגות בוטי" right={<button className={`btn ${dirty ? '' : 'ghost'}`} onClick={save}>{dirty ? 'שמירת שינויים' : 'שמור'}</button>} />
+      <div className="vt-chips" style={{ position: 'sticky', top: 84, zIndex: 5, marginBottom: 14 }}>
+        {[['texts', '✍️ אישיות'], ['filter', '🛡️ סינון'], ['engine', '🧠 מנוע AI'], ['voice', '🔊 קול'], ['limits', '📏 מגבלות']].map(([k, l]) => (
+          <button key={k} onClick={() => document.getElementById('bs-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{l}</button>))}
+      </div>
       <div className="grid cols">
-        <div className="card glass">
-          <h3 style={{ marginBottom: 16 }}>טקסטים</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="card glass" id="bs-texts" style={{ scrollMarginTop: 90 }}>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>✍️</span><div><h3>אישיות וטקסטים</h3><p>מה בוטי אומר ואיך הוא מתנהג</p></div></div></div>
           <label className="fld"><span className="lb">הודעת פתיחה</span>
             <textarea className="inp" value={s['bot.greeting'] || ''} onChange={(e) => up('bot.greeting', e.target.value)} /></label>
           <label className="fld"><span className="lb">הוראות ל-AI (אישיות, סגנון, נושאים אסורים)</span>
             <textarea className="inp" style={{ minHeight: 160 }} value={s['bot.prompt'] || ''} onChange={(e) => up('bot.prompt', e.target.value)}
               placeholder="לדוגמה: ענה בעברית בלבד, בקצרה ובנימוס. אל תענה על שאלות פוליטיות." /></label>
         </div>
-        <div className="card glass">
-          <h3 style={{ marginBottom: 16 }}>קול והתנהגות</h3>
-          <div className="swrow">
-            <div className="tx"><b>חיפוש באינטרנט</b><span>עונה על שאלות עדכניות (חדשות, מזג אוויר)</span></div>
-            <button className={`sw ${s['bot.search'] ? 'on' : ''}`} onClick={() => up('bot.search', !s['bot.search'])} />
-          </div>
+        <div className="card glass" id="bs-filter" style={{ scrollMarginTop: 90 }}>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>🛡️</span><div><h3>סינון תכנים</h3><p>שמירה על תוכן מתאים לקהל</p></div></div></div>
           <div className="swrow">
             <div className="tx"><b>סינון תכנים (קהל חרדי)</b><span>בוטי לא עוסק בנושאים שאינם מתאימים, ושאלות עם מילה חסומה לא מגיעות ל-AI בכלל. אפשר לבטל סינון למשתמש מסוים בכרטיס שלו. כל חסימה נרשמת ביומן</span></div>
             <button className={`sw ${s['bot.filter'] !== false ? 'on' : ''}`} onClick={() => up('bot.filter', s['bot.filter'] === false)} />
@@ -1547,6 +1589,24 @@ function BotSettings({ api, notify }) {
               <input className="inp" value={s['bot.filterReply'] || ''} onChange={(e) => up('bot.filterReply', e.target.value)} placeholder="על הנושא הזה אני לא מדבר. אפשר לשאול אותי על משהו אחר." />
             </label>
           </>}
+        </div>
+        <div className="card glass" id="bs-limits" style={{ scrollMarginTop: 90 }}>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>📏</span><div><h3>מגבלות שימוש</h3><p>כמה שאלות כל מתקשר מקבל ביום</p></div></div></div>
+          <label className="fld"><span className="lb">מקסימום שאלות לכל מתקשר ביום (0 = בלי הגבלה)</span>
+            <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimit'] ?? 20} onChange={(e) => up('bot.dailyLimit', e.target.value)} />
+          </label>
+          <label className="fld"><span className="lb">מקסימום שאלות ביום למי שפתח מערכת אישית</span>
+            <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimitOwner'] ?? 40} onChange={(e) => up('bot.dailyLimitOwner', e.target.value)} />
+          </label>
+        </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="card glass" id="bs-engine" style={{ scrollMarginTop: 90 }}>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>🧠</span><div><h3>מנוע AI וחיפוש</h3><p>מאיפה מגיעות התשובות</p></div></div></div>
+          <div className="swrow">
+            <div className="tx"><b>חיפוש באינטרנט</b><span>עונה על שאלות עדכניות (חדשות, מזג אוויר)</span></div>
+            <button className={`sw ${s['bot.search'] ? 'on' : ''}`} onClick={() => up('bot.search', !s['bot.search'])} />
+          </div>
           <div className="swrow">
             <div className="tx"><b>Gemini המתקדם (Vertex)</b><span>עונה כש-Gemini החינמי במכסה (לפני Groq, שחלש בעברית), וראשון בשאלות עם חיפוש. בערך עשירית סנט לתשובה מקרדיט הניסיון. כבוי = Gemini החינמי ו-Groq בלבד</span></div>
             <button className={`sw ${s['bot.vertex'] !== false ? 'on' : ''}`} onClick={() => up('bot.vertex', s['bot.vertex'] === false)} />
@@ -1559,6 +1619,9 @@ function BotSettings({ api, notify }) {
             <div className="tx"><b>נקדן דיקטה (ניסיוני)</b><span>מנקד כל טקסט בנקדן של דיקטה במקום ה-AI. כבוי כברירת מחדל</span></div>
             <button className={`sw ${s['voice.nakdan'] === true ? 'on' : ''}`} onClick={() => up('voice.nakdan', s['voice.nakdan'] !== true)} />
           </div>
+        </div>
+        <div className="card glass" id="bs-voice" style={{ scrollMarginTop: 90 }}>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>🔊</span><div><h3>קול והקראה</h3><p>איך בוטי נשמע בטלפון</p></div></div></div>
           <div className="swrow">
             <div className="tx"><b>קול טבעי</b><span>הקראה בקול אנושי במקום הקול של ימות</span></div>
             <button className={`sw ${s['voice.enabled'] ? 'on' : ''}`} onClick={() => up('voice.enabled', !s['voice.enabled'])} />
@@ -1569,12 +1632,6 @@ function BotSettings({ api, notify }) {
             </select>
           </label>
           <RegenVoice api={api} notify={notify} />
-          <label className="fld"><span className="lb">מקסימום שאלות לכל מתקשר ביום (0 = בלי הגבלה)</span>
-            <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimit'] ?? 20} onChange={(e) => up('bot.dailyLimit', e.target.value)} />
-          </label>
-          <label className="fld"><span className="lb">מקסימום שאלות ביום למי שפתח מערכת אישית</span>
-            <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimitOwner'] ?? 40} onChange={(e) => up('bot.dailyLimitOwner', e.target.value)} />
-          </label>
           <div className="swrow">
             <div className="tx"><b>מנגינה בזמן ההמתנה</b><span>מוזיקה קצרה בין השאלה לתשובה של בוטי</span></div>
             <button className={`sw ${s['bot.music'] !== false ? 'on' : ''}`} onClick={() => up('bot.music', s['bot.music'] === false)} />
@@ -1588,6 +1645,7 @@ function BotSettings({ api, notify }) {
               onChange={(e) => up('voice.rate', Number(e.target.value))} style={{ width: '100%', accentColor: '#7c5cff' }} />
           </label>
           <VoicePreview api={api} notify={notify} voice={s["voice.name"]} rate={Number(s['voice.rate']) || 0} />
+        </div>
         </div>
       </div>
     </>
@@ -1644,9 +1702,12 @@ function MenuTab({ api, notify }) {
 }
 
 /* ============================ חדשות ============================ */
-function NewsTab({ api, notify }) {
+function NewsTab({ api, notify, pulse }) {
   const [d, reload, err] = useLoad(() => api('news'), [api]);
   const [busy, setBusy] = useState(false);
+  const [nq, setNq] = useState('');
+  const [openI, setOpenI] = useState(null);
+  const [view, setView] = useState('cards');
   const refresh = async () => {
     setBusy(true);
     try { await api('news/refresh', { method: 'POST' }); notify('המהדורה עודכנה'); reload(); }
@@ -1654,24 +1715,44 @@ function NewsTab({ api, notify }) {
     setBusy(false);
   };
   const b = d?.bulletin;
+  const items = (b?.items || []).filter((it) => !nq || (it.title + ' ' + it.summary).includes(nq));
+  const words = (b?.items || []).reduce((a, it) => a + String(it.summary || '').split(/\s+/).length + String(it.title || '').split(/\s+/).length, 0);
+  const mins = Math.max(1, Math.round(words / 150));
+  const age = b ? (Date.now() - new Date(b.createdAt)) / 6e4 : 0;
+  const fresh = !b ? ['אין', 'bad'] : age < 60 ? ['טרייה', 'ok'] : age < 240 ? ['בסדר', 'warn'] : ['ישנה', 'bad'];
+  const copyAll = () => { try { navigator.clipboard.writeText((b?.items || []).map((it, i) => `${i + 1}. ${it.title}\n${it.summary}`).join('\n\n')); notify('המהדורה הועתקה'); } catch {} };
   return (
     <>
-      <Head title="חדשות" sub="שלוחה 2 · המהדורה הנוכחית" right={<button className="btn sm" onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : 'עדכן מהדורה'}</button>} />
+      <Head title="חדשות" sub="שלוחה 2 · המהדורה שהמאזינים שומעים עכשיו" right={<button className="btn sm" onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : '⚡ עדכן מהדורה עכשיו'}</button>} />
+      <div className="kgrid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+        <div className="kp glass"><div className="kh">רעננות המהדורה</div><div className="kv" style={{ fontSize: 22 }}><span className={`tag ${fresh[1]}`} style={{ fontSize: 15, padding: '6px 14px' }}>{fresh[0]}</span></div><div className="kd">{b ? `עודכנה ${timeAgo(b.createdAt)}` : 'עוד לא נבנתה'}</div></div>
+        <div className="kp glass"><div className="kh">ידיעות</div><div className="kv"><CountUp v={b?.items?.length || 0} /></div><div className="kd">במהדורה הנוכחית</div></div>
+        <div className="kp glass"><div className="kh">אורך משוער</div><div className="kv">{b ? `~${mins}` : '—'}</div><div className="kd">דקות האזנה · {words} מילים</div></div>
+        <div className="kp glass"><div className="kh">בנייה אוטומטית</div><div className="kv" style={{ fontSize: 20 }}>{pulse?.status?.bulletin ? '✓ פעילה' : '—'}</div><div className="kd">המהדורה מתרעננת לבד</div></div>
+      </div>
       <div className="card glass">
-        {err ? <Empty text={err} /> : !d ? <Loading /> : !b ? <Empty icon="📰" text="אין מהדורה שמורה — לחצו 'עדכן מהדורה'" /> : (
-          <>
-            <div className="mt" style={{ marginBottom: 14, color: 'var(--muted)' }}>
-              עודכן {timeAgo(b.createdAt)} · {b.items.length} ידיעות
-            </div>
-            <div className="rows">
-              {b.items.map((it, i) => (
-                <div className="row" key={i} style={{ alignItems: 'flex-start' }}>
-                  <div className="av">{i + 1}</div>
-                  <div><div className="nm">{it.title}</div><div className="mt">{it.summary}</div></div>
+        <div className="ch"><div><h3>📰 המהדורה הנוכחית</h3><p>לחיצה על ידיעה פותחת את הנוסח המלא שמוקרא</p></div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input className="inp" style={{ width: 200, padding: '7px 12px' }} value={nq} onChange={(e) => setNq(e.target.value)} placeholder="חיפוש בידיעות" />
+            <div className="vt-tabs" style={{ margin: 0 }}>{[['cards', 'כרטיסים'], ['script', 'תסריט']].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div>
+            {b && <button className="btn ghost sm" onClick={copyAll}>העתקה</button>}
+          </div></div>
+        {err ? <Empty text={err} /> : !d ? <Loading /> : !b ? <Empty icon="📰" text="אין מהדורה שמורה — לחצו 'עדכן מהדורה'" /> : view === 'script' ? (
+          <div style={{ background: 'var(--panel2)', borderRadius: 16, padding: '18px 22px', lineHeight: 1.9, fontSize: 15, maxHeight: 560, overflowY: 'auto' }}>
+            {items.map((it, i) => <p key={i} style={{ margin: '0 0 14px' }}><b>{it.title}.</b> {it.summary}</p>)}
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))', gap: 12 }}>
+            {items.map((it, i) => (
+              <div key={i} onClick={() => setOpenI(openI === i ? null : i)} style={{ cursor: 'pointer', background: 'var(--panel2)', borderRadius: 16, padding: 16, border: '1px solid var(--line)', animation: `rise .4s ${i * 0.04}s both`, transition: '.2s' }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                  <span style={{ flex: '0 0 auto', width: 30, height: 30, borderRadius: 10, display: 'grid', placeItems: 'center', fontWeight: 800, color: '#fff', background: 'var(--grad)', fontSize: 13 }}>{i + 1}</span>
+                  <div style={{ fontWeight: 700, fontSize: 14.5, lineHeight: 1.45 }}>{it.title}</div>
                 </div>
-              ))}
-            </div>
-          </>
+                <div className="mt" style={{ marginTop: 10, lineHeight: 1.65, ...(openI === i ? {} : { display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }) }}>{it.summary}</div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
       <NewsListens api={api} />
@@ -1758,21 +1839,41 @@ function Podcast({ api, notify }) {
           <button className="btn ghost sm" onClick={() => run(false)} disabled={busy}>בדוק פרק חדש</button>
           <button className="btn sm" onClick={() => run(true)} disabled={busy}>{busy ? <span className="spin" /> : 'הורד עכשיו'}</button>
         </div>} />
-      <div className="card glass">
-        {err ? <Empty text={err} /> : !d ? <Loading /> : !d.history.length ? <Empty icon="🎙️" text="אין הורדות עדיין" /> : (
-          <div className="rows">
-            {d.history.map((h, i) => (
-              <div className="row" key={i}>
-                <div className="av">🎙️</div>
-                <div><div className="nm">{h.title}</div>
-                  <div className="mt">{new Date(h.started_at).toLocaleString('he-IL')}{h.seconds ? ` · ${h.seconds} שנ'` : ''}{h.bytes ? ` · ${(h.bytes / 1048576).toFixed(0)}MB` : ''}</div></div>
-                <div className="end"><span className={`tag ${h.status === 'ok' ? 'ok' : h.status === 'error' ? 'bad' : ''}`}>
-                  {h.status === 'ok' ? 'הצליח' : h.status === 'error' ? 'נכשל' : h.status}</span></div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {(() => {
+        const h = d?.history || [];
+        const ok = h.filter((x) => x.status === 'ok');
+        const last = ok[0];
+        const rate = h.length ? Math.round((ok.length / h.length) * 100) : 0;
+        const mb = ok.reduce((a, x) => a + (x.bytes || 0), 0) / 1048576;
+        return (
+          <>
+            <div className="kgrid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+              <div className="kp glass"><div className="kh">פרק אחרון</div><div className="kv" style={{ fontSize: 20 }}>{last ? timeAgo(last.started_at) : '—'}</div><div className="kd" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{last?.title || 'עוד לא הורד'}</div></div>
+              <div className="kp glass"><div className="kh">אחוז הצלחה</div><div className="kv">{rate}%</div><div className="meter"><i style={{ width: `${rate}%` }} /></div></div>
+              <div className="kp glass"><div className="kh">פרקים שהורדו</div><div className="kv"><CountUp v={ok.length} /></div><div className="kd">{Math.round(mb)}MB בסך הכל</div></div>
+              <div className="kp glass"><div className="kh">בדיקה אוטומטית</div><div className="kv" style={{ fontSize: 20 }}>א׳–ה׳</div><div className="kd">16:00 · 18:00 · 20:00 (שעון ישראל)</div></div>
+            </div>
+            <div className="card glass">
+              <div className="ch"><div><h3>🎙️ היסטוריית הורדות</h3><p>כל ניסיון הורדה ומה קרה בו</p></div></div>
+              {err ? <Empty text={err} /> : !d ? <Loading /> : !h.length ? <Empty icon="🎙️" text="אין הורדות עדיין" /> : (
+                <div style={{ position: 'relative', paddingInlineStart: 26 }}>
+                  <div style={{ position: 'absolute', insetInlineStart: 9, top: 8, bottom: 8, width: 2, background: 'var(--line)', borderRadius: 2 }} />
+                  {h.map((x, i) => (
+                    <div key={i} style={{ position: 'relative', padding: '10px 14px', marginBottom: 8, background: 'var(--panel2)', borderRadius: 14, animation: `rise .35s ${i * 0.03}s both` }}>
+                      <span style={{ position: 'absolute', insetInlineStart: -23, top: 16, width: 12, height: 12, borderRadius: 9, background: x.status === 'ok' ? 'var(--ok)' : x.status === 'error' ? 'var(--bad)' : 'var(--muted)', boxShadow: '0 0 0 4px var(--bg)' }} />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                        <div className="nm">{x.title}</div>
+                        <span className={`tag ${x.status === 'ok' ? 'ok' : x.status === 'error' ? 'bad' : ''}`}>{x.status === 'ok' ? 'הצליח' : x.status === 'error' ? 'נכשל' : x.status === 'skip' ? 'כבר קיים' : x.status}</span>
+                      </div>
+                      <div className="mt">{new Date(x.started_at).toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}{x.seconds ? ` · ${x.seconds} שנ' עבודה` : ''}{x.bytes ? ` · ${(x.bytes / 1048576).toFixed(0)}MB` : ''}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        );
+      })()}
     </>
   );
 }
@@ -1830,19 +1931,37 @@ function TripMap({ items, focus }) {
 function Transit({ api }) {
   const [d, reload, err] = useLoad(() => api('transit/log'), [api]);
   const [focus, setFocus] = useState(null);
-  const items = d?.log || [];
+  const [tq, setTq] = useState('');
+  const [tf, setTf] = useState('all');
+  const all = d?.log || [];
+  const items = all.filter((x) => (tf === 'all' || (tf === 'ok' ? x.best_minutes : !x.best_minutes)) && (!tq || `${x.from_name} ${x.to_name} ${x.caller_name || ''} ${x.phone || ''}`.includes(tq)));
+  const okN = all.filter((x) => x.best_minutes).length;
+  const topOf = (k) => Object.entries(all.reduce((m, x) => { const v = (x[k] || '').split(',')[0].trim(); if (v) m[v] = (m[v] || 0) + 1; return m; }, {})).sort((p, q) => q[1] - p[1]).slice(0, 6);
+  const tHours = Array(24).fill(0); all.forEach((x) => { tHours[new Date(x.created_at).getHours()]++; });
   const hhmm = (t) => (t ? new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '');
-  const today = items.filter((x) => Date.now() - new Date(x.created_at) < 864e5).length;
+  const today = all.filter((x) => Date.now() - new Date(x.created_at) < 864e5).length;
   return (
     <>
       <Head title="תחבורה ציבורית" sub="שלוחה 3 · החיפושים האחרונים על המפה" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
       {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (
         <>
-          <div className="grid stats" style={{ marginBottom: 16 }}>
-            <div className="stat glass"><div className="v" style={{ color: 'var(--a1)' }}>{today}</div><div className="l">חיפושים ב-24 שעות</div></div>
-            <div className="stat glass"><div className="v" style={{ color: 'var(--a2)' }}>{items.length}</div><div className="l">בלוג</div></div>
-            <div className="stat glass"><div className="v" style={{ color: 'var(--a3)' }}>{items.length ? Math.round(items.filter((x) => x.best_minutes).reduce((a, x) => a + x.best_minutes, 0) / Math.max(1, items.filter((x) => x.best_minutes).length)) : 0}</div><div className="l">דק' נסיעה בממוצע</div></div>
-            <div className="stat glass"><div className="v" style={{ color: 'var(--ok)' }}>{new Set(items.map((x) => x.phone)).size}</div><div className="l">מתקשרים שונים</div></div>
+          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
+            <div className="kp glass"><div className="kh">חיפושים ב-24 שעות</div><div className="kv"><CountUp v={today} /></div><div className="kd">{all.length} בלוג</div></div>
+            <div className="kp glass"><div className="kh">אחוז הצלחה</div><div className="kv">{all.length ? Math.round((okN / all.length) * 100) : 0}%</div><div className="meter"><i style={{ width: `${all.length ? (okN / all.length) * 100 : 0}%` }} /></div></div>
+            <div className="kp glass"><div className="kh">זמן נסיעה ממוצע</div><div className="kv">{okN ? Math.round(all.filter((x) => x.best_minutes).reduce((a, x) => a + x.best_minutes, 0) / Math.max(1, okN)) : '—'}</div><div className="kd">דקות</div></div>
+            <div className="kp glass"><div className="kh">מתקשרים שונים</div><div className="kv"><CountUp v={new Set(all.map((x) => x.phone)).size} /></div><div className="kd">השתמשו בשלוחה</div></div>
+            <div className="kp glass"><div className="kh">שעת שיא</div><div className="kv">{all.length ? `${tHours.indexOf(Math.max(...tHours))}:00` : '—'}</div><div className="kd">הכי הרבה חיפושים</div></div>
+          </div>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 16, marginBottom: 16 }}>
+            {[['from_name', '🚏 מוצאים פופולריים'], ['to_name', '🎯 יעדים פופולריים']].map(([k, t]) => (
+              <div className="card glass" key={k}><div className="ch"><div><h3>{t}</h3></div></div>
+                {!topOf(k).length ? <Empty text="אין עדיין נתונים" /> : topOf(k).map(([n, c]) => (
+                  <div key={n} style={{ marginBottom: 9, cursor: 'pointer' }} onClick={() => setTq(n)}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}><b>{n}</b><span className="mt">{c}</span></div>
+                    <div className="meter" style={{ marginTop: 0 }}><i style={{ width: `${(c / topOf(k)[0][1]) * 100}%` }} /></div></div>))}
+              </div>))}
+            <div className="card glass"><div className="ch"><div><h3>🕐 לפי שעות היום</h3></div></div>
+              <MiniBars data={tHours} labels={tHours.map((_, i) => String(i))} every={3} /></div>
           </div>
           <div className="card glass" style={{ marginBottom: 16 }}>
             <div className="ch"><div><h3>{focus ? `${focus.from_name} ← ${focus.to_name}` : 'מפת החיפושים'}</h3>
@@ -1851,16 +1970,20 @@ function Transit({ api }) {
             <TripMap items={items.slice(0, 30)} focus={focus} />
           </div>
           <div className="card glass">
-            <div className="ch"><div><h3>חיפושים אחרונים</h3><p>מה המתקשרים ביקשו ומה הוצע להם</p></div></div>
+            <div className="ch"><div><h3>חיפושים אחרונים</h3><p>מה המתקשרים ביקשו ומה הוצע להם · {items.length} מוצגים</p></div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input className="inp" style={{ width: 200, padding: '7px 12px' }} value={tq} onChange={(e) => setTq(e.target.value)} placeholder="חיפוש כתובת או מתקשר" />
+                <div className="vt-chips" style={{ margin: 0 }}>{[['all', 'הכל'], ['ok', 'נמצא מסלול'], ['fail', 'לא נמצא']].map(([k, l]) => <button key={k} className={tf === k ? 'on' : ''} onClick={() => setTf(k)}>{l}</button>)}</div>
+              </div></div>
             {!items.length ? <Empty icon="🚌" text="עוד אין חיפושים. החיפושים יופיעו כאן מהחיפוש הבא בשלוחה" /> : (
               <div className="rows">
                 {items.map((x) => (
-                  <div className="row" key={x.id} style={{ cursor: 'pointer', outline: focus?.id === x.id ? '2px solid #7c5cff' : 'none', borderRadius: 12 }} onClick={() => setFocus(x)}>
-                    <div className="av" style={{ background: 'linear-gradient(135deg,#7c5cff,#19d3ff)' }}>🚌</div>
+                  <div className="row" key={x.id} style={{ cursor: 'pointer', background: focus?.id === x.id ? 'color-mix(in srgb, var(--a1) 14%, transparent)' : undefined }} onClick={() => setFocus(x)}>
+                    <div className="av" style={{ background: x.best_minutes ? 'var(--grad)' : 'linear-gradient(135deg,#ff5c6c,#ff2d55)' }}>{x.best_minutes ? '🚌' : '✕'}</div>
                     <div style={{ flex: 1 }}>
                       <div className="nm">{x.from_name} ← {x.to_name}</div>
                       <div className="mt">
-                        {x.best_minutes ? <b style={{ color: '#19d3ff' }}>{x.best_minutes} דק' </b> : 'לא נמצא מסלול '}
+                        {x.best_minutes ? <b style={{ color: 'var(--a2)' }}>{x.best_minutes} דק' </b> : 'לא נמצא מסלול '}
                         {x.best_start ? `· יציאה ${hhmm(x.best_start)} · הגעה ${hhmm(x.best_end)} ` : ''}
                         {x.best_summary ? `· ${x.best_summary} ` : ''}{x.options_count > 1 ? `· ${x.options_count} אפשרויות` : ''}
                       </div>
@@ -1881,7 +2004,7 @@ function Transit({ api }) {
 /* ============================ הצבעה ============================ */
 // לשוניות: לוח בקרה (חי) · מתמודדים והגדרות · שופטים · נתונים והיסטוריה · תצוגה לקהל · מצביעים
 const VOTE_CSS = `
-.vt-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;padding:6px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.vt-tabs{display:flex;width:fit-content;max-width:100%;gap:6px;flex-wrap:wrap;margin-bottom:16px;padding:6px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
 .vt-tabs button{border:0;background:transparent;color:var(--muted);padding:10px 16px;border-radius:13px;font-weight:600;font-size:14px;transition:.2s}
 .vt-tabs button.on{background:var(--grad);color:#fff;box-shadow:0 8px 24px rgba(124,92,255,.35)}
 .vt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
@@ -2248,61 +2371,120 @@ function Voters({ api }) {
 
 /* ============================ מערכת ============================ */
 const SRC = { news: 'חדשות', transit: 'תחבורה', podcast: 'פודקאסט', vote: 'הצבעה', 'vote-admin': 'ניהול הצבעה', 'ai-call': 'בוט AI', 'ai-busy': 'עומס AI', 'admin-api': 'אתר ניהול', cleanup: 'ניקוי', translate: 'תרגומון', setup: 'פתיחת מערכת', filter: 'סינון תכנים', 'voice-late': 'קול באיחור', 'voice-fail': 'קול נכשל', 'chirp-fail': 'Chirp נכשל', 'voice-pause': 'קול מושבת' };
-function System({ api, notify }) {
+function System({ api, notify, pulse }) {
   const [e, reloadE, errE] = useLoad(() => api('errors'), [api]);
   const [u, reloadU] = useLoad(() => api('usage'), [api]);
   const [cl, reloadC] = useLoad(() => api('cleanup'), [api]);
   const [cleaning, setCleaning] = useState(false);
+  const [cat, setCat] = useState('all');
+  const [eq, setEq] = useState('');
+  const [group, setGroup] = useState(true);
+  const [openE, setOpenE] = useState(null);
   const runClean = async () => {
     setCleaning(true);
     try { await api('cleanup/run', { method: 'POST' }); notify('הניקוי הסתיים'); reloadC(); } catch (ex) { notify(ex.message, 'err'); }
     setCleaning(false);
   };
   const clear = async () => {
+    if (!confirm('לנקות את כל יומן השגיאות?')) return;
     try { await api('errors', { method: 'DELETE' }); notify('היומן נוקה'); reloadE(); } catch (ex) { notify(ex.message, 'err'); }
   };
-  const byKind = {};
-  (u?.usage || []).forEach((x) => { (byKind[x.kind] ||= []).push(x); });
-  const kindName = { tts: 'תמלול', answer: 'תשובות', search: 'חיפוש', תמלול: 'תמלול', תשובה: 'תשובות', חיפוש: 'חיפוש' };
+  const errs = e?.errors || [];
+  const catOf = (x) => x.source.split(':')[0];
+  const now = Date.now();
+  const e24 = errs.filter((x) => now - new Date(x.created_at) < 864e5);
+  const cats = {};
+  e24.forEach((x) => { const c = catOf(x); cats[c] = (cats[c] || 0) + 1; });
+  const catList = Object.entries(cats).sort((a, b) => b[1] - a[1]);
+  const hours = Array(24).fill(0);
+  e24.forEach((x) => { const h = Math.floor((now - new Date(x.created_at)) / 36e5); if (h < 24) hours[23 - h]++; });
+  const shown = errs.filter((x) => (cat === 'all' || catOf(x) === cat) && (!eq || (x.message + x.source).toLowerCase().includes(eq.toLowerCase())));
+  const rows = [];
+  if (group) {
+    const m = new Map();
+    for (const x of shown) { const k = catOf(x) + '|' + x.message.split('\n')[0].replace(/\d{3,}/g, '#').slice(0, 120); const g = m.get(k); if (g) g.n++; else { const r = { ...x, n: 1, k }; m.set(k, r); rows.push(r); } }
+  } else shown.forEach((x, i) => rows.push({ ...x, n: 1, k: i }));
+  const usage = u?.usage || [];
+  const totalReq = usage.reduce((a, x) => a + x.count, 0);
+  const tts = u?.tts;
+  const ttsUsed = tts?.chars ? tts.chars.reduce((a, c) => a + (c || 0), 0) : 0;
+  const ttsCap = tts?.free ? tts.free * Math.max(1, tts.chars?.length || 1) : 0;
+  const health = e24.length === 0 ? ['מצוין', 'ok'] : e24.length < 10 ? ['תקין', 'ok'] : e24.length < 40 ? ['דורש תשומת לב', 'warn'] : ['בעייתי', 'bad'];
+  const st = pulse?.status || {};
   return (
     <>
-      <Head title="מצב המערכת" sub="שגיאות וצריכת ספקים" right={<button className="btn ghost sm" onClick={() => { reloadE(); reloadU(); }}>רענון</button>} />
-      {!isViewer() && <ViewLinks api={api} notify={notify} />}
-      <div className="grid cols">
+      <Head title="בריאות המערכת" sub="שגיאות, ספקי AI, מכסות ותחזוקה — הכל במקום אחד" right={<button className="btn ghost sm" onClick={() => { reloadE(); reloadU(); reloadC(); }}>רענון</button>} />
+      <div className="kgrid">
+        <div className="kp glass"><div className="kh"><span>מצב כללי</span></div><div className="kv" style={{ fontSize: 26 }}><span className={`tag ${health[1]}`} style={{ fontSize: 16, padding: '6px 14px' }}>{health[0]}</span></div><div className="kd">לפי השגיאות ביממה</div></div>
+        <div className="kp glass"><div className="kh"><span>שגיאות 24 שעות</span></div><div className="kv"><CountUp v={e24.length} /></div><div className="kd">{catList.length} סוגים שונים</div></div>
+        <div className="kp glass"><div className="kh"><span>השכיחה ביותר</span></div><div className="kv" style={{ fontSize: 20 }}>{catList[0] ? (SRC[catList[0][0]] || catList[0][0]) : '—'}</div><div className="kd">{catList[0] ? `${catList[0][1]} פעמים` : 'אין'}</div></div>
+        <div className="kp glass"><div className="kh"><span>בקשות AI היום</span></div><div className="kv"><CountUp v={totalReq} /></div><div className="kd">{new Set(usage.map((x) => x.provider)).size} ספקים פעילים</div></div>
+        <div className="kp glass"><div className="kh"><span>מפתחות</span></div><div className="kv">{(u?.groq || 0) + (u?.geminiKeys || 0)}</div><div className="kd">Groq {u?.groq || 0} · Gemini {u?.geminiKeys || 0}</div></div>
+        <div className="kp glass"><div className="kh"><span>קול Chirp החודש</span></div><div className="kv" style={{ fontSize: 22 }}>{ttsCap ? `${Math.round((ttsUsed / ttsCap) * 100)}%` : '—'}</div>
+          <div className="meter" style={{ marginTop: 8 }}><i style={{ width: `${ttsCap ? Math.min(100, (ttsUsed / ttsCap) * 100) : 0}%` }} /></div></div>
+      </div>
+      <div className="grid cols" style={{ marginBottom: 16 }}>
         <div className="card glass">
-          <div className="ch"><div><h3>שימוש בספקי AI היום</h3><p>כמה פעמים כל ספק עבד{u ? ` · ${u.geminiKeys || 0} מפתחות Gemini פעילים${u.groq ? ` · ${u.groq} מפתחות Groq` : ''}${u.tts?.keys ? ` · קול Chirp החודש: ${u.tts.chars.map((c, i) => `מפתח ${i + 1}: ${Math.round((c || 0) / 1000)} אלף תווים (${Math.round((u.tts.free || 0) / 1000)} אלף חינם)`).join(', ')}` : ''}${u.tts?.credit?.on ? ` · קרדיט Google Cloud: נוצלו ${u.tts.credit.spentUsd.toFixed(2)}$ מתוך ${u.tts.credit.capUsd}$` : ''}` : ''}</p></div></div>
-          {!u ? <Loading /> : !u.usage.length ? <Empty icon="📊" text="אין נתונים היום" /> : (
-            Object.entries(byKind).map(([k, arr]) => (
-              <div key={k} style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 6 }}>{kindName[k] || k}</div>
-                {arr.map((x) => (
-                  <div className="resrow" key={x.provider}>
-                    <div className="rn" style={{ width: 150, fontSize: 12.5 }}>{x.provider}</div>
-                    <div className="rt"><div className="resbar" style={{ width: `${Math.max(14, (x.count / Math.max(...arr.map((a) => a.count))) * 100)}%`, height: 26 }}>{x.count}</div></div>
-                  </div>
-                ))}
-              </div>
-            ))
-          )}
+          <div className="ch"><div><h3>שגיאות לפי שעה</h3><p>24 השעות האחרונות · הימני = עכשיו</p></div></div>
+          <MiniBars data={hours} labels={hours.map((_, i) => (i === 23 ? 'עכשיו' : `-${23 - i}`))} every={4} />
         </div>
         <div className="card glass">
-          <div className="ch"><div><h3>יומן שגיאות</h3><p>24 השעות האחרונות</p></div>
-            {e?.errors?.length ? <button className="btn danger sm" onClick={clear}>נקה</button> : null}</div>
-          {errE ? <Empty text={errE} /> : !e ? <Loading /> : !e.errors.length ? <Empty icon="✓" text="אין שגיאות — הכל תקין" /> : (
-            <div className="rows" style={{ maxHeight: 420, overflowY: 'auto' }}>
-              {e.errors.map((x, i) => (
-                <div className="row" key={i} style={{ alignItems: 'flex-start' }}>
-                  <span className="tag bad" style={{ flex: '0 0 auto' }}>{SRC[x.source.split(':')[0]] || x.source}</span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="mt" style={{ color: 'var(--txt)', fontSize: 13, wordBreak: 'break-word' }}>{x.message.split('\n')[0].slice(0, 180)}</div>
-                    <div className="mt">{timeAgo(x.created_at)}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="ch"><div><h3>התפלגות לפי סוג</h3><p>לחיצה מסננת את היומן</p></div></div>
+          {!catList.length ? <Empty icon="✓" text="אין שגיאות ביממה האחרונה" /> : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {catList.slice(0, 8).map(([c, n]) => (
+                <div key={c} style={{ cursor: 'pointer', opacity: cat === 'all' || cat === c ? 1 : 0.45 }} onClick={() => setCat(cat === c ? 'all' : c)}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}><b>{SRC[c] || c}</b><span className="mt">{n}</span></div>
+                  <div className="meter"><i style={{ width: `${(n / catList[0][1]) * 100}%` }} /></div>
+                </div>))}
+            </div>)}
         </div>
       </div>
+      <div className="card glass" style={{ marginBottom: 16 }}>
+        <div className="ch"><div><h3>יומן שגיאות</h3><p>{rows.length} רשומות מוצגות{group ? ' · כפילויות מקובצות' : ''} · לחיצה פותחת את ההודעה המלאה</p></div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button className={`btn sm ${group ? '' : 'ghost'}`} onClick={() => setGroup(!group)}>קיבוץ כפילויות</button>
+            {errs.length ? <button className="btn danger sm" onClick={clear}>ניקוי היומן</button> : null}</div></div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+          <input className="inp" style={{ maxWidth: 280 }} value={eq} onChange={(ev) => setEq(ev.target.value)} placeholder="חיפוש בטקסט השגיאה" />
+          <div className="vt-chips" style={{ margin: 0 }}>
+            <button className={cat === 'all' ? 'on' : ''} onClick={() => setCat('all')}>הכל <span style={{ opacity: 0.6 }}>{errs.length}</span></button>
+            {catList.map(([c, n]) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{SRC[c] || c} <span style={{ opacity: 0.6 }}>{n}</span></button>)}
+          </div>
+        </div>
+        {errE ? <Empty text={errE} /> : !e ? <Loading /> : !rows.length ? <Empty icon="✓" text={errs.length ? 'אין תוצאות לסינון הזה' : 'אין שגיאות — הכל תקין'} /> : (
+          <div className="rows" style={{ maxHeight: 520, overflowY: 'auto' }}>
+            {rows.map((x) => (
+              <div className="row" key={x.k} style={{ alignItems: 'flex-start', cursor: 'pointer' }} onClick={() => setOpenE(openE === x.k ? null : x.k)}>
+                <span className="tag bad" style={{ flex: '0 0 auto' }}>{SRC[catOf(x)] || x.source}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="mt" style={{ color: 'var(--txt)', fontSize: 13, wordBreak: 'break-word', whiteSpace: openE === x.k ? 'pre-wrap' : 'normal' }}>{openE === x.k ? x.message : x.message.split('\n')[0].slice(0, 180)}</div>
+                  <div className="mt">{timeAgo(x.created_at)}{x.source.includes(':') ? ` · ${x.source}` : ''}</div>
+                </div>
+                {x.n > 1 && <span className="tag warn" style={{ flex: '0 0 auto' }}>×{x.n}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="grid cols" style={{ marginBottom: 16 }}>
+        <div className="card glass">
+          <div className="ch"><div><h3>מנועי AI היום</h3><p>חלוקת הבקשות בין הספקים בכל משימה</p></div></div>
+          {!u ? <Loading /> : <UsageBars usage={usage.map((x) => ({ ...x, n: x.n ?? x.count, kind: ({ tts: 'תמלול', answer: 'תשובות', search: 'חיפוש' })[x.kind] || x.kind }))} />}
+        </div>
+        <div className="card glass">
+          <div className="ch"><div><h3>מכסות ושירותים</h3><p>מצב כל שירות ברקע</p></div></div>
+          <div className="sttiles" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10 }}>
+            <StTile k="🔑 מפתחות Groq" v={u?.groq ?? '—'} m="מתחלפים אוטומטית בעומס" />
+            <StTile k="🔑 מפתחות Gemini" v={u?.geminiKeys ?? '—'} m="גיבוי לתשובות וסינון" />
+            <StTile k="🔊 Chirp החודש" v={tts?.chars ? `${Math.round(ttsUsed / 1000)}K` : '—'} m={ttsCap ? `מתוך ${Math.round(ttsCap / 1000)}K חינם` : 'לא מחובר'} />
+            <StTile k="⏰ תזכורות" v={st.reminders?.active ?? "—"} m={`פעילות · ${st.reminders?.sent24 || 0} צינתוקים ביממה`} />
+            {tts?.credit?.on && <StTile k="💳 קרדיט Google" v={`${tts.credit.spentUsd.toFixed(2)}$`} m={`מתוך ${tts.credit.capUsd}$`} />}
+            <StTile k="🧹 ניקוי אחרון" v={cl?.last ? timeAgo(cl.last.at) : '—'} m={cl?.last ? `${cl.last.seconds} שניות` : 'עוד לא רץ'} />
+          </div>
+        </div>
+      </div>
+      {!isViewer() && <ViewLinks api={api} notify={notify} />}
       <div className="card glass" style={{ marginTop: 16 }}>
         <div className="ch"><div><h3>ניקוי אוטומטי</h3>
           <p>רץ כל לילה: קבצי קול ישנים בימות, ושמירת 30 השיחות האחרונות של כל מתקשר</p></div>
