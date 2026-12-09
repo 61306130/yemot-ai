@@ -560,6 +560,23 @@ function Dash({ onLogout, readOnly = false }) {
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
+  // אבחון: מתעד כששדה טקסט מאבד פוקוס מיד אחרי שנפתח (בעיית מקלדת בטאבלט)
+  useEffect(() => {
+    let t0 = 0, sent = 0; const vv = () => `${window.innerWidth}x${window.innerHeight} vv=${Math.round(window.visualViewport?.width || 0)}x${Math.round(window.visualViewport?.height || 0)}`;
+    let at = '';
+    const fin = (e) => { if (/INPUT|TEXTAREA/.test(e.target.tagName)) { t0 = Date.now(); at = vv(); } };
+    const fout = (e) => {
+      if (!/INPUT|TEXTAREA/.test(e.target.tagName) || !t0 || Date.now() - t0 > 4000 || sent > 4) return;
+      const el = e.target, dt = Date.now() - t0, rel = e.relatedTarget ? `${e.relatedTarget.tagName}.${e.relatedTarget.className || ''}` : 'null';
+      setTimeout(() => {
+        sent++;
+        const msg = `blur ${dt}ms · ${el.placeholder || el.name || el.type} · related=${rel} · connected=${el.isConnected} · active=${document.activeElement?.tagName}.${document.activeElement?.className || ''} · hasFocus=${document.hasFocus()} · vis=${document.visibilityState} · at ${at} now ${vv()} · scrollY=${Math.round(window.scrollY)} · ${navigator.userAgent.slice(0, 140)}`;
+        api('clientlog', { method: 'POST', body: { msg } }).catch(() => {});
+      }, 80);
+    };
+    document.addEventListener('focusin', fin, true); document.addEventListener('focusout', fout, true);
+    return () => { document.removeEventListener('focusin', fin, true); document.removeEventListener('focusout', fout, true); };
+  }, [api]);
   const go = (id) => { setTab(id); setOpen(false); setPal(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, system: System }[tab];
   const cur = TABS.find((t) => t[0] === tab);

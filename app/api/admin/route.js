@@ -183,6 +183,7 @@ async function handle(request, ctx, internal = false) {
     if (path === 'cleanup' && method === 'GET') return json({ last: (await getSettings())['cleanup.last'] || null });
     if (path === 'cleanup/run' && method === 'POST') return json({ report: await runCleanup() });
     if (path === 'errors' && method === 'GET') return json({ errors: await recentErrors() });
+    if (path === 'clientlog' && method === 'POST') { const { logError } = await import('../../../lib/store.js'); const b = await body(request); logError('client-focus', new Error(String(b.msg || '').slice(0, 900))); return json({ ok: true }); }
     if (path === 'errors' && method === 'DELETE') {
       await clearErrors();
       return json({ ok: true });
