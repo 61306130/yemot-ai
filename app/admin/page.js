@@ -1666,8 +1666,8 @@ function Voting({ api, notify }) {
                 </tr>))}</tbody></table>
           </div>)}
       </div>
-      <LiveDisplayCard notify={notify} />
-      <PastRoundsCard />
+      <LiveDisplayCard api={api} notify={notify} />
+      <PastRoundsCard api={api} />
       <div className="grid cols">
         {/* תוצאות */}
         <div className="card glass">
@@ -1852,7 +1852,7 @@ function System({ api, notify }) {
 
 
 // ---------- תצוגה חיה לקהל ----------
-function LiveDisplayCard({ notify }) {
+function LiveDisplayCard({ api, notify }) {
   const [l, setL] = useState(null);
   const load = () => api('voting/live').then(setL).catch((e) => notify(e.message, 'err'));
   useEffect(() => { load(); }, []);
@@ -1879,7 +1879,7 @@ function LiveDisplayCard({ notify }) {
 }
 
 // ---------- הצבעות קודמות ----------
-function PastRoundsCard() {
+function PastRoundsCard({ api }) {
   const [list, setList] = useState(null);
   const [sel, setSel] = useState(null);
   const [det, setDet] = useState(null);
@@ -1910,7 +1910,7 @@ function PastRoundsCard() {
                 <div key={r.num} style={{ display: 'grid', gridTemplateColumns: '170px 1fr 120px', gap: 10, alignItems: 'center' }}>
                   <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{i === 0 && r.votes ? '👑 ' : ''}{r.num}. {r.name}</div>
                   <div style={{ height: 14, background: 'rgba(255,255,255,.06)', borderRadius: 8, overflow: 'hidden' }}>
-                    <div style={{ width: `${det.rows[0].votes ? (r.votes / det.rows[0].votes) * 100 : 0}%`, height: '100%', background: '#38bdf8', borderRadius: 8 }} /></div>
+                    <div style={{ width: `${det.rows[0]?.votes ? (r.votes / det.rows[0].votes) * 100 : 0}%`, height: '100%', background: '#38bdf8', borderRadius: 8 }} /></div>
                   <div style={{ textAlign: 'left' }}>{r.votes} ({r.pct}%)</div>
                 </div>))}
             </div>
