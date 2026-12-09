@@ -177,6 +177,76 @@ textarea.inp{resize:vertical;min-height:90px;line-height:1.6}
 }
 .menu-btn{display:none;width:44px;height:44px;border-radius:13px;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--txt)}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;backdrop-filter:blur(2px)}
+
+/* ===== שדרוג 2: ערכות נושא, סרגל עליון, פלטת פקודות, לוח בקרה ===== */
+html[data-theme=light]{--bg:#eef1f8;--panel:rgba(255,255,255,.72);--panel2:rgba(15,23,42,.045);--line:rgba(15,23,42,.08);--line2:rgba(15,23,42,.14);
+  --txt:#0d1326;--muted:#5a6380;--muted2:#8b93ab;--shadow:0 18px 50px rgba(30,41,90,.12)}
+html[data-theme=light] .aurora{background:radial-gradient(1200px 800px at 85% -10%,rgba(124,92,255,.16),transparent 60%),radial-gradient(1000px 700px at 0% 100%,rgba(25,211,255,.14),transparent 55%),var(--bg)}
+html[data-theme=light] .orb{opacity:.28}
+html[data-theme=light] .inp,html[data-theme=light] textarea.inp,html[data-theme=light] select.inp{background:rgba(255,255,255,.8)}
+html[data-theme=light] ::-webkit-scrollbar-thumb{background:rgba(15,23,42,.15)}
+html[data-dense=1] .card{padding:16px}html[data-dense=1] .head{margin-bottom:14px}html[data-dense=1] .grid{gap:12px}
+.shell.mini{grid-template-columns:84px 1fr}
+.shell.mini .brand div:last-child,.shell.mini .nav .lbl,.shell.mini .nav .sec,.shell.mini .nav .badge,.shell.mini .side .foot .t,.shell.mini .livebox .t{display:none}
+.shell.mini .nav button{justify-content:center;padding:12px}
+.nav .sec{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted2);padding:14px 13px 6px;text-transform:uppercase}
+.livebox{display:flex;align-items:center;gap:10px;padding:12px 13px;border-radius:14px;background:var(--panel2);margin-top:8px;font-size:13px}
+.livebox b{font-size:20px;font-weight:800}
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:10px 12px;margin:-8px -10px 14px;border-radius:18px;
+  background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border:1px solid var(--line)}
+.top .crumb{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+.top .sp{flex:1}
+.top .search{display:flex;align-items:center;gap:10px;min-width:260px;padding:9px 14px;border-radius:13px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);font-size:13.5px;transition:.2s}
+.top .search:hover{border-color:var(--line2);color:var(--txt)}
+.top .search kbd{margin-inline-start:auto;font-family:inherit;font-size:11px;padding:2px 7px;border-radius:7px;border:1px solid var(--line2);direction:ltr}
+.ibtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--txt);position:relative;transition:.18s}
+.ibtn:hover{border-color:var(--line2);transform:translateY(-1px)}
+.ibtn .dotc{position:absolute;top:6px;left:6px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:var(--a3);color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:14px;padding:0 6px;color:var(--muted)}
+.pop{position:absolute;top:calc(100% + 10px);left:0;width:320px;padding:16px;border-radius:18px;z-index:70;animation:rise .25s both}
+.pop h4{margin:0 0 10px;font-size:14px}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:34px;height:34px;border-radius:11px;border:2px solid transparent}
+.swatches button.on{border-color:var(--txt)}
+.palette-scrim{position:fixed;inset:0;z-index:90;background:rgba(3,6,18,.55);backdrop-filter:blur(6px);display:grid;place-items:start center;padding-top:12vh;animation:fade .2s both}
+.palette{width:min(640px,92vw);border-radius:22px;overflow:hidden;animation:rise .25s both}
+.palette input{width:100%;padding:20px 22px;font-size:17px;border:0;outline:0;background:transparent;color:var(--txt);border-bottom:1px solid var(--line)}
+.palette .list{max-height:52vh;overflow:auto;padding:8px}
+.palette .it{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:13px;cursor:pointer;color:var(--txt)}
+.palette .it.on{background:var(--panel2)}
+.palette .it .h{margin-inline-start:auto;font-size:12px;color:var(--muted)}
+.palette .grp{font-size:11px;color:var(--muted2);font-weight:700;padding:10px 14px 4px;letter-spacing:.06em}
+.drawer{position:fixed;top:12px;bottom:12px;left:12px;width:min(420px,92vw);z-index:80;padding:20px;border-radius:22px;overflow:auto;animation:slidein .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes slidein{from{transform:translateX(-30px);opacity:0}to{transform:none;opacity:1}}
+/* לוח בקרה */
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:4px 4px 18px}
+.hero h1{margin:0;font-size:32px;font-weight:900;letter-spacing:-.8px;line-height:1.1}
+.hero h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .sub{color:var(--muted);margin-top:6px;font-size:14px}
+.qa{display:flex;gap:8px;flex-wrap:wrap}
+.kp{padding:18px 18px 14px;border-radius:var(--radius);position:relative;overflow:hidden;animation:rise .5s both;transition:.25s}
+.kp:hover{transform:translateY(-3px)}
+.kp .t{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600}
+.kp .t .ic{width:30px;height:30px;padding:6px;border-radius:10px;background:var(--panel2)}
+.kp .v{font-size:34px;font-weight:900;letter-spacing:-1px;margin-top:10px;line-height:1;font-variant-numeric:tabular-nums}
+.kp .dl{font-size:12px;font-weight:700;margin-top:6px}
+.kp .dl.up{color:var(--ok)}.kp .dl.dn{color:var(--bad)}.kp .dl.eq{color:var(--muted)}
+.kp svg.sp{position:absolute;left:0;bottom:0;width:100%;height:46px;opacity:.55;pointer-events:none}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:16px}
+.feed{display:flex;flex-direction:column;gap:8px;max-height:440px;overflow:auto;padding-inline-end:4px}
+.fi{display:flex;gap:11px;padding:10px 12px;border-radius:14px;background:var(--panel2);animation:rise .35s both}
+.fi .av{width:34px;height:34px;border-radius:11px;flex:0 0 auto;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;background:var(--grad)}
+.fi.m .av{background:linear-gradient(135deg,#2ee6a8,#19d3ff)}
+.fi .w{font-size:12px;color:var(--muted);display:flex;gap:8px}
+.fi .x{font-size:13.5px;line-height:1.5;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sttiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.st{padding:14px 16px;border-radius:16px;background:var(--panel2);border:1px solid var(--line)}
+.st .k{font-size:12px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:6px}
+.st .v{font-size:16px;font-weight:800;margin-top:6px}
+.st .m{font-size:12px;color:var(--muted);margin-top:3px}
+.meter{height:8px;border-radius:9px;background:var(--panel2);overflow:hidden;margin-top:8px}.meter>i{display:block;height:100%;border-radius:9px;background:var(--grad)}
+.legend{display:flex;flex-direction:column;gap:7px;font-size:13px}.legend span{display:flex;align-items:center;gap:8px}.legend i{width:10px;height:10px;border-radius:4px;display:inline-block}
+@media(max-width:860px){.top .search{min-width:0;flex:1}.top .search span.t,.top .search kbd,.clock{display:none}.hero h1{font-size:25px}}
 `;
 
 /* ============================ אייקונים ============================ */
@@ -192,6 +262,15 @@ const I = {
   vote: 'M9 11l3 3 8-8M4 12v7a1 1 0 001 1h14',
   pulse: 'M3 12h4l3 8 4-16 3 8h4',
   logout: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9',
+  search: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3',
+  sun: 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
+  bell: 'M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0',
+  sliders: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
+  bolt: 'M13 2L3 14h9l-1 8 10-12h-9z',
+  chev: 'M15 18l-6-6 6-6',
+  server: 'M3 5h18v6H3zM3 13h18v6H3zM7 8h.01M7 16h.01',
+  clock: 'M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2',
 };
 const Icon = ({ d, s = 20 }) => (
   <svg className="ic" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -429,62 +508,174 @@ function Login({ onIn }) {
 
 /* ---------------- לוח ---------------- */
 const TABS = [
-  ['overview', 'סקירה', I.grid],
-  ['bot', 'בוט AI', I.bot],
-  ['news', 'חדשות', I.news],
-  ['podcast', 'פודקאסט', I.mic],
-  ['transit', 'תחבורה', I.route],
-  ['voting', 'הצבעה', I.vote],
-  ['systems', 'מערכות', I.grid],
-  ['system', 'מערכת', I.pulse],
+  ['overview', 'מרכז שליטה', I.grid, 'ראשי'],
+  ['bot', 'בוט AI', I.bot, 'שירותים'],
+  ['news', 'חדשות', I.news, 'שירותים'],
+  ['podcast', 'פודקאסט', I.mic, 'שירותים'],
+  ['transit', 'תחבורה', I.route, 'שירותים'],
+  ['voting', 'הצבעה', I.vote, 'שירותים'],
+  ['systems', 'מערכות', I.server, 'תשתית'],
+  ['system', 'בריאות המערכת', I.pulse, 'תשתית'],
 ];
+const ACCENTS = [['#7c5cff', '#19d3ff'], ['#ff5c9d', '#ff9f5c'], ['#2ee6a8', '#19d3ff'], ['#f59e0b', '#ef4444'], ['#3b82f6', '#8b5cf6'], ['#14b8a6', '#84cc16']];
+function usePrefs() {
+  const [p, setP] = useState({ theme: 'dark', accent: 0, mini: false, dense: false });
+  useEffect(() => { try { const x = JSON.parse(localStorage.getItem('ui_prefs') || '{}'); setP((o) => ({ ...o, ...x })); } catch {} }, []);
+  useEffect(() => {
+    const r = document.documentElement;
+    r.dataset.theme = p.theme; r.dataset.dense = p.dense ? '1' : '0';
+    const [c1, c2] = ACCENTS[p.accent] || ACCENTS[0];
+    r.style.setProperty('--a1', c1); r.style.setProperty('--a2', c2);
+    try { localStorage.setItem('ui_prefs', JSON.stringify(p)); } catch {}
+  }, [p]);
+  return [p, (patch) => setP((o) => ({ ...o, ...patch }))];
+}
 
 function Dash({ onLogout, readOnly = false }) {
   const [tab, setTab] = useState('overview');
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState(null);
-  const [errCount, setErrCount] = useState(0);
+  const [pal, setPal] = useState(false);
+  const [bell, setBell] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [pulseD, setPulseD] = useState(null);
+  const [now, setNow] = useState(() => new Date());
+  const [prefs, setPrefs] = usePrefs();
   const api = useApi();
-  const notify = useCallback((msg, kind = 'ok') => {
-    setToast({ msg, kind });
-    setTimeout(() => setToast(null), 2600);
-  }, []);
+  const notify = useCallback((msg, kind = 'ok') => { setToast({ msg, kind }); setTimeout(() => setToast(null), 2600); }, []);
   useEffect(() => {
-    api('overview').then((d) => setErrCount(d?.totals?.errors24h || 0)).catch(() => {});
+    let stop = false;
+    const load = () => api('pulse').then((d) => !stop && setPulseD(d)).catch(() => {});
+    load(); const id = setInterval(load, 15000);
+    const c = setInterval(() => setNow(new Date()), 1000);
+    return () => { stop = true; clearInterval(id); clearInterval(c); };
   }, [api]);
-
-  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab,
-    news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, system: System }[tab];
-
+  useEffect(() => {
+    const k = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal((x) => !x); }
+      if (e.key === 'Escape') { setPal(false); setBell(false); setPrefsOpen(false); }
+    };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, []);
+  const go = (id) => { setTab(id); setOpen(false); setPal(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, system: System }[tab];
+  const cur = TABS.find((t) => t[0] === tab);
+  const errN = pulseD?.kpi?.errors24h || 0;
+  const live = pulseD?.kpi?.live || 0;
+  let lastSec = '';
   return (
-    <div className="shell">
+    <div className={`shell ${prefs.mini ? 'mini' : ''}`}>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <aside className={`side glass ${open ? 'open' : ''}`}>
         <div className="brand">
-          <div className="mark">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={I.phone} /></svg>
-          </div>
-          <div><b>קו פתוח</b><span>מרכז ניהול</span></div>
+          <div className="mark"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={I.phone} /></svg></div>
+          <div><b>בוטי</b><span>מרכז שליטה</span></div>
         </div>
         <nav className="nav">
-          {TABS.map(([id, label, d]) => (
-            <button key={id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setOpen(false); }}>
-              <Icon d={d} />{label}
-              {id === 'system' && errCount > 0 && <span className="badge">{errCount}</span>}
-            </button>
-          ))}
+          {TABS.map(([id, label, d, sec]) => {
+            const head = sec !== lastSec ? (lastSec = sec, <div className="sec" key={'s' + sec}>{sec}</div>) : null;
+            return [head, (
+              <button key={id} title={label} className={tab === id ? 'on' : ''} onClick={() => go(id)}>
+                <Icon d={d} /><span className="lbl">{label}</span>
+                {id === 'system' && errN > 0 && <span className="badge">{errN}</span>}
+              </button>)];
+          })}
         </nav>
+        <div className="livebox" title="שיחות פעילות עכשיו">
+          <span className="live" style={{ padding: 0, border: 0, background: 'none' }}><span className="dot" style={{ background: live ? 'var(--ok)' : 'var(--muted2)', animation: live ? '' : 'none' }} /></span>
+          <b>{live}</b><span className="t">בקו עכשיו · {pulseD?.kpi?.callsToday ?? '–'} שיחות היום</span>
+        </div>
         <div className="foot">
-          <button onClick={onLogout}><Icon d={I.logout} s={16} /> {readOnly ? 'סיום צפייה' : 'יציאה'}</button>
+          <button onClick={() => setPrefs({ mini: !prefs.mini })} style={{ marginBottom: 8 }}><Icon d={I.chev} s={16} /> <span className="t">{prefs.mini ? 'הרחב' : 'צמצם תפריט'}</span></button>
+          <button onClick={onLogout}><Icon d={I.logout} s={16} /> <span className="t">{readOnly ? 'סיום צפייה' : 'יציאה'}</span></button>
         </div>
       </aside>
       <main className="main">
-        <button className="menu-btn" onClick={() => setOpen(true)} style={{ marginBottom: 14 }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d={I.menu} /></svg>
-        </button>
-        <Section api={api} notify={notify} />
+        <div className="top">
+          <button className="menu-btn" onClick={() => setOpen(true)}><Icon d={I.menu} s={22} /></button>
+          <div className="crumb">{cur && <Icon d={cur[2]} s={18} />}{cur?.[1]}</div>
+          <div className="sp" />
+          <button className="search" onClick={() => setPal(true)}><Icon d={I.search} s={16} /><span className="t">חיפוש ופעולות מהירות…</span><kbd>Ctrl K</kbd></button>
+          <span className="clock">{now.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+          <button className="ibtn" title="התראות" onClick={() => setBell((x) => !x)}><Icon d={I.bell} s={18} />{errN > 0 && <span className="dotc">{errN > 99 ? '99+' : errN}</span>}</button>
+          <button className="ibtn" title={prefs.theme === 'dark' ? 'מצב בהיר' : 'מצב כהה'} onClick={() => setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })}><Icon d={prefs.theme === 'dark' ? I.sun : I.moon} s={18} /></button>
+          <div style={{ position: 'relative' }}>
+            <button className="ibtn" title="התאמה אישית" onClick={() => setPrefsOpen((x) => !x)}><Icon d={I.sliders} s={18} /></button>
+            {prefsOpen && <div className="pop glass">
+              <h4>צבע ראשי</h4>
+              <div className="swatches">{ACCENTS.map(([a, b], i) => <button key={i} className={prefs.accent === i ? 'on' : ''} style={{ background: `linear-gradient(135deg,${a},${b})` }} onClick={() => setPrefs({ accent: i })} />)}</div>
+              <h4 style={{ marginTop: 16 }}>תצוגה</h4>
+              <div className="swrow" style={{ marginBottom: 8 }}><div className="tx"><b>מצב בהיר</b></div><button className={`sw ${prefs.theme === 'light' ? 'on' : ''}`} onClick={() => setPrefs({ theme: prefs.theme === 'light' ? 'dark' : 'light' })} /></div>
+              <div className="swrow" style={{ marginBottom: 8 }}><div className="tx"><b>תצוגה צפופה</b><span>יותר מידע על המסך</span></div><button className={`sw ${prefs.dense ? 'on' : ''}`} onClick={() => setPrefs({ dense: !prefs.dense })} /></div>
+              <div className="swrow" style={{ marginBottom: 0 }}><div className="tx"><b>תפריט מצומצם</b></div><button className={`sw ${prefs.mini ? 'on' : ''}`} onClick={() => setPrefs({ mini: !prefs.mini })} /></div>
+            </div>}
+          </div>
+        </div>
+        <div key={tab} style={{ animation: 'rise .45s cubic-bezier(.2,.8,.2,1) both' }}>
+          <Section api={api} notify={notify} pulse={pulseD} go={go} />
+        </div>
       </main>
+      {pal && <Palette onClose={() => setPal(false)} go={go} api={api} notify={notify} prefs={prefs} setPrefs={setPrefs} />}
+      {bell && <>
+        <div className="scrim" style={{ zIndex: 79 }} onClick={() => setBell(false)} />
+        <div className="drawer glass">
+          <div className="ch" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <h3 style={{ margin: 0 }}>התראות אחרונות</h3><button className="btn ghost sm" onClick={() => { setBell(false); go('system'); }}>לכל היומן</button></div>
+          {!(pulseD?.errs || []).length ? <Empty icon="✨" text="אין תקלות - הכל שקט" /> : pulseD.errs.map((e, i) => (
+            <div className="fi" key={i} style={{ marginBottom: 8 }}>
+              <div className="av" style={{ background: 'linear-gradient(135deg,#ff5c6c,#ffb020)' }}>!</div>
+              <div style={{ minWidth: 0 }}><div className="w"><b>{SRC[e.source] || e.source}</b><span>{ago(e.created_at)}</span></div><div className="x">{e.message}</div></div>
+            </div>))}
+        </div>
+      </>}
       {toast && <div className={`toast ${toast.kind}`}>{toast.msg}</div>}
+    </div>
+  );
+}
+
+// "לפני 3 דק'"
+function ago(t) {
+  const s = Math.max(0, (Date.now() - new Date(t)) / 1000);
+  if (s < 60) return 'עכשיו';
+  if (s < 3600) return `לפני ${Math.floor(s / 60)} דק'`;
+  if (s < 86400) return `לפני ${Math.floor(s / 3600)} שע'`;
+  return new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' });
+}
+
+// פלטת פקודות (Ctrl+K): ניווט, פעולות מהירות, חיפוש מתקשר
+function Palette({ onClose, go, api, notify, prefs, setPrefs }) {
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const run = (fn) => async () => { onClose(); try { await fn(); } catch (e) { notify(e.message, 'err'); } };
+  const items = [
+    ...TABS.map(([id, l, d]) => ({ g: 'מעבר אל', l, d, run: () => go(id) })),
+    { g: 'פעולות', l: 'פתיחה / סגירה של ההצבעה', d: I.vote, run: run(async () => { const v = await api('voting'); await api('voting/open', { method: 'POST', body: { open: !v.config.is_open } }); notify(v.config.is_open ? 'ההצבעה נסגרה' : 'ההצבעה נפתחה'); }) },
+    { g: 'פעולות', l: 'פתיחת מסך הקהל של ההצבעה', d: I.vote, run: run(async () => { const l = await api('voting/live'); window.open(`/live/${l.token}`, '_blank'); }) },
+    { g: 'פעולות', l: prefs.theme === 'dark' ? 'מעבר למצב בהיר' : 'מעבר למצב כהה', d: prefs.theme === 'dark' ? I.sun : I.moon, run: () => { setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' }); onClose(); } },
+    { g: 'פעולות', l: 'החלפת צבע ראשי', d: I.sliders, run: () => { setPrefs({ accent: (prefs.accent + 1) % ACCENTS.length }); onClose(); } },
+  ];
+  const digits = q.replace(/\D/g, '');
+  if (digits.length >= 3) items.unshift({ g: 'חיפוש', l: `חיפוש מתקשר: ${digits}`, d: I.users, h: 'בוט AI', run: () => { try { sessionStorage.setItem('bot_q', digits); } catch {} go('bot'); } });
+  const list = items.filter((x) => !q || digits.length >= 3 && x.g === 'חיפוש' || x.l.includes(q.trim()));
+  useEffect(() => setI(0), [q]);
+  let lastG = '';
+  return (
+    <div className="palette-scrim" onClick={onClose}>
+      <div className="palette glass" onClick={(e) => e.stopPropagation()}>
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="לאן ללכת או מה לעשות? (אפשר גם מספר טלפון)"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(list.length - 1, x + 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+            if (e.key === 'Enter' && list[i]) list[i].run();
+          }} />
+        <div className="list">
+          {!list.length && <Empty text="לא נמצא" />}
+          {list.map((x, k) => {
+            const head = x.g !== lastG ? (lastG = x.g, <div className="grp" key={'g' + k}>{x.g}</div>) : null;
+            return [head, <div key={k} className={`it ${k === i ? 'on' : ''}`} onMouseEnter={() => setI(k)} onClick={x.run}><Icon d={x.d} s={18} />{x.l}{x.h && <span className="h">{x.h}</span>}</div>];
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -524,65 +715,179 @@ function useLoad(fn, deps = []) {
 }
 
 /* ============================ סקירה ============================ */
-function Overview({ api }) {
-  const [d, reload, err] = useLoad(() => api('overview'), [api]);
-  if (err) return <><Head title="סקירה" /><div className="card glass"><Empty text={err} /></div></>;
-  if (!d) return <><Head title="סקירה" /><Loading /></>;
-  if (!d.ok) return <><Head title="סקירה" /><div className="card glass"><Empty icon="🗄️" text="מסד הנתונים לא מחובר עדיין" /></div></>;
-  const t = d.totals;
-  const max = Math.max(1, ...d.byDay.map((x) => x.c));
+function Overview({ api, pulse: p, go }) {
+  if (!p) return <Loading />;
+  if (!p.ok) return <div className="card glass"><Empty icon="🗄️" text="מסד הנתונים לא מחובר עדיין" /></div>;
+  const k = p.kpi;
+  const h = new Date().getHours();
+  const hello = h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב';
+  const heDate = (() => { try { return new Date().toLocaleDateString('he-IL-u-ca-hebrew', { weekday: 'long', day: 'numeric', month: 'long' }); } catch { return ''; } })();
+  const spark = p.days.slice(-14).map((d) => d.c);
+  const sparkP = p.days.slice(-14).map((d) => d.p);
   const tiles = [
-    ['שיחות היום', t.today, I.phone, 'var(--a1)'],
-    ['סך שיחות', t.calls, I.pulse, 'var(--a2)'],
-    ['מתקשרים', t.callers, I.users, 'var(--ok)'],
-    ['חסומים', t.blocked, I.users, 'var(--bad)'],
-    ['הודעות', t.messages, I.bot, 'var(--a3)'],
-    ['שגיאות 24ש׳', t.errors24h, I.pulse, t.errors24h ? 'var(--warn)' : 'var(--muted)'],
+    ['שיחות היום', k.callsToday, k.callsYesterdaySame, I.phone, spark],
+    ['שאלות לבוט היום', k.questionsToday, k.questionsYesterdaySame, I.bot, null],
+    ['אנשים היום', k.peopleToday, null, I.users, sparkP, `${k.peopleWeek} השבוע`],
+    ['מתקשרים חדשים', k.newToday, null, I.bolt, null, `${k.newWeek} השבוע · ${k.callersTotal} סה"כ`],
+    ['בקו עכשיו', k.live, null, I.pulse, null, 'שיחות פעילות'],
+    ['תקלות 24 שעות', k.errors24h, null, I.bell, null, `${k.blocked24h} חסימות סינון`],
   ];
+  const svcTotal = p.services7.reduce((a, x) => a + x.n, 0) || 1;
+  const COLORS = ['var(--a1)', 'var(--a2)', 'var(--a3)', '#ffd166', '#2ee6a8', '#60a5fa', '#f97316', '#a78bfa'];
   return (
     <>
-      <Head title="סקירה כללית" sub="תמונת מצב של המערכת" right={<span className="live"><span className="dot" /> המערכת פעילה</span>} />
-      <div className="grid stats" style={{ marginBottom: 16 }}>
-        {tiles.map(([l, v, ic, c], i) => (
-          <div className="stat glass" key={l} style={{ animationDelay: `${i * 60}ms` }}>
-            <div className="ic" style={{ color: c }}><Icon d={ic} /></div>
-            <div className="v">{v ?? 0}</div><div className="l">{l}</div>
-            <div className="spark" style={{ width: `${30 + (i * 11) % 60}%` }} />
-          </div>
-        ))}
+      <div className="hero">
+        <div><h1>{hello}, <span>מנהל</span> 👋</h1><div className="sub">{heDate} · {k.callsToday} שיחות היום · {k.live ? `${k.live} מתקשרים בקו עכשיו` : 'אין כרגע שיחות פעילות'}</div></div>
+        <div className="qa">
+          <button className="btn ghost sm" onClick={() => go('voting')}>🗳️ הצבעה</button>
+          <button className="btn ghost sm" onClick={() => go('news')}>📰 חדשות</button>
+          <button className="btn ghost sm" onClick={() => go('bot')}>🤖 משתמשים</button>
+        </div>
       </div>
-<ServiceUsage api={api} />
-            <div className="grid cols wide">
+      <div className="kgrid">
+        {tiles.map(([l, v, prev, ic, sp, sub], i) => {
+          const dlt = prev === null || prev === undefined ? null : v - prev;
+          return (
+            <div className="kp glass" key={l} style={{ animationDelay: `${i * 50}ms` }}>
+              <div className="t"><Icon d={ic} s={18} />{l}</div>
+              <div className="v"><CountUp v={v} /></div>
+              {dlt !== null ? <div className={`dl ${dlt > 0 ? 'up' : dlt < 0 ? 'dn' : 'eq'}`}>{dlt > 0 ? '▲' : dlt < 0 ? '▼' : '•'} {Math.abs(dlt)} מול אתמול באותה שעה</div>
+                : <div className="dl eq">{sub || ''}</div>}
+              {sp && sp.length > 1 && <Spark data={sp} />}
+            </div>);
+        })}
+      </div>
+      <div className="grid cols wide" style={{ marginBottom: 16 }}>
         <div className="card glass">
-          <div className="ch"><div><h3>שיחות ב-14 הימים האחרונים</h3></div></div>
-          {d.byDay.length ? (
-            <div className="bars">
-              {d.byDay.map((x) => (
-                <div className="b" key={x.day} style={{ height: `${(x.c / max) * 100}%` }}>
-                  <span className="t">{x.c} שיחות</span>
-                  <span className="d">{x.day.slice(8)}/{x.day.slice(5, 7)}</span>
-                </div>
-              ))}
-            </div>
-          ) : <Empty text="אין נתונים עדיין" />}
+          <div className="ch"><div><h3>שיחות לפי שעה</h3><p>היום מול אתמול</p></div>
+            <div className="legend" style={{ flexDirection: 'row', gap: 14 }}><span><i style={{ background: 'var(--a1)' }} />היום</span><span><i style={{ background: 'var(--muted2)' }} />אתמול</span></div></div>
+          <AreaChart a={p.hours.today} b={p.hours.yesterday} upto={h} />
         </div>
         <div className="card glass">
-          <div className="ch"><h3>המתקשרים המובילים</h3></div>
-          {d.topCallers.length ? (
-            <div className="rows">
-              {d.topCallers.map((c, i) => (
-                <div className="row" key={c.phone}>
-                  <div className="av">{i === 0 ? '👑' : initials(c.name) }</div>
-                  <div><div className="nm">{who(c)}</div><div className="mt">{whoSub(c)}</div></div>
-                  <div className="end">{c.calls_count} שיחות</div>
-                </div>
-              ))}
-            </div>
-          ) : <Empty text="אין עדיין" />}
+          <div className="ch"><div><h3>לאן נכנסים</h3><p>שבוע אחרון · {svcTotal} כניסות</p></div></div>
+          <div style={{ display: 'flex', gap: 18, alignItems: 'center' }}>
+            <Donut parts={p.services7.slice(0, 8).map((x, i) => [x.n, COLORS[i]])} total={svcTotal} />
+            <div className="legend">{p.services7.slice(0, 8).map((x, i) => <span key={x.service}><i style={{ background: COLORS[i] }} />{SERVICE_NAMES[x.service] || x.service} · {Math.round((x.n / svcTotal) * 100)}%</span>)}</div>
+          </div>
         </div>
+      </div>
+      <div className="grid cols wide" style={{ marginBottom: 16 }}>
+        <div className="card glass">
+          <div className="ch"><div><h3>פעילות חיה</h3><p>השאלות והתשובות האחרונות · מתעדכן לבד</p></div><span className="live"><span className="dot" /> חי</span></div>
+          <div className="feed">{p.feed.map((m) => (
+            <div className={`fi ${m.role === 'user' ? '' : 'm'}`} key={m.id}>
+              <div className="av">{m.role === 'user' ? initials(m.name) || '?' : '🤖'}</div>
+              <div style={{ minWidth: 0 }}><div className="w"><b>{m.role === 'user' ? (m.name || fmtPhone(m.phone)) : 'בוטי'}</b><span>{ago(m.created_at)}</span></div><div className="x">{m.text}</div></div>
+            </div>))}</div>
+        </div>
+        <div className="card glass">
+          <div className="ch"><div><h3>מצב השירותים</h3><p>הכל במבט אחד</p></div></div>
+          <div className="sttiles" style={{ gridTemplateColumns: '1fr' }}>
+            <StTile k="📰 מהדורת חדשות" v={p.status.bulletin ? `${p.status.bulletin.items} ידיעות` : '—'} m={p.status.bulletin ? `נבנתה ${ago(p.status.bulletin.at)}` : 'לא נבנתה'} onClick={() => go('news')} />
+            <StTile k="🎙️ פודקאסט" v={p.status.podcast?.title || '—'} m={p.status.podcast ? `${p.status.podcast.status === 'ok' ? 'הועלה' : p.status.podcast.status} ${ago(p.status.podcast.finished_at)}` : ''} onClick={() => go('podcast')} />
+            <StTile k="🗳️ הצבעה" v={p.status.vote ? `${p.status.vote.title} · ${p.status.vote.votes} קולות` : '—'} m={p.status.vote ? (p.status.vote.is_open ? 'פתוחה עכשיו' : 'סגורה') : ''} onClick={() => go('voting')} />
+            <StTile k="⏰ תזכורות" v={p.status.reminders ? `${p.status.reminders.active} פעילות` : '—'} m={p.status.reminders ? `${p.status.reminders.sent24} צינתוקים ב-24 שעות` : ''} />
+            {p.status.tts && !p.status.tts.error && (() => {
+              const used = (p.status.tts.chars || []).reduce((a, b) => a + b, 0), free = p.status.tts.free || 1;
+              return <div className="st"><div className="k">🔊 קול Chirp החודש</div><div className="v">{used.toLocaleString('he-IL')} / {free.toLocaleString('he-IL')} תווים</div>
+                <div className="meter"><i style={{ width: `${Math.min(100, (used / free) * 100)}%`, background: used > free ? 'var(--bad)' : undefined }} /></div></div>;
+            })()}
+          </div>
+        </div>
+      </div>
+      <div className="grid cols" style={{ marginBottom: 16 }}>
+        <div className="card glass">
+          <div className="ch"><div><h3>30 הימים האחרונים</h3><p>שיחות ביום ואנשים שונים</p></div></div>
+          <DayBars days={p.days} />
+        </div>
+        <div className="card glass">
+          <div className="ch"><div><h3>המתקשרים של השבוע</h3><p>הכי הרבה שיחות</p></div></div>
+          <div className="rows">{p.top.map((c, i) => (
+            <div className="row" key={c.phone}><div className="av">{i === 0 ? '👑' : initials(c.name)}</div>
+              <div><div className="nm">{who(c)}</div><div className="mt">{whoSub(c)}</div></div><div className="end">{c.calls} שיחות</div></div>))}</div>
+        </div>
+      </div>
+      <div className="card glass">
+        <div className="ch"><div><h3>מנועי AI היום</h3><p>כמה בקשות הלכו לכל ספק</p></div></div>
+        <UsageBars usage={p.usage} />
       </div>
     </>
   );
+}
+
+function StTile({ k, v, m, onClick }) {
+  return <div className="st" style={{ cursor: onClick ? 'pointer' : 'default' }} onClick={onClick}><div className="k">{k}</div><div className="v">{v}</div>{m && <div className="m">{m}</div>}</div>;
+}
+function CountUp({ v }) {
+  const [x, setX] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    const a = from.current, b = Number(v) || 0, t0 = performance.now(); let raf;
+    const st = (t) => { const q = Math.min(1, (t - t0) / 800); setX(Math.round(a + (b - a) * (1 - Math.pow(1 - q, 3)))); if (q < 1) raf = requestAnimationFrame(st); else from.current = b; };
+    raf = requestAnimationFrame(st); return () => cancelAnimationFrame(raf);
+  }, [v]);
+  return <>{x.toLocaleString('he-IL')}</>;
+}
+function Spark({ data }) {
+  const m = Math.max(1, ...data), W = 200, H = 46;
+  const pts = data.map((v, i) => [(i / (data.length - 1)) * W, H - (v / m) * (H - 6) - 2]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+  return <svg className="sp" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ direction: 'ltr' }}>
+    <defs><linearGradient id="spg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--a2)" stopOpacity=".5" /><stop offset="1" stopColor="var(--a2)" stopOpacity="0" /></linearGradient></defs>
+    <path d={`${d}L${W},${H}L0,${H}Z`} fill="url(#spg)" /><path d={d} fill="none" stroke="var(--a2)" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg>;
+}
+function AreaChart({ a, b, upto }) {
+  const W = 720, H = 220, m = Math.max(4, ...a, ...b);
+  const x = (i) => (i / 23) * W, y = (v) => H - 24 - (v / m) * (H - 40);
+  const path = (arr, n = 24) => arr.slice(0, n).map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const pa = path(a, upto + 1);
+  const [hover, setHover] = useState(null);
+  return (
+    <div style={{ position: 'relative' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 220, direction: 'ltr' }} preserveAspectRatio="none"
+        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(23, Math.round(((e.clientX - r.left) / r.width) * 23)))); }} onMouseLeave={() => setHover(null)}>
+        <defs><linearGradient id="ag" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--a1)" stopOpacity=".45" /><stop offset="1" stopColor="var(--a1)" stopOpacity="0" /></linearGradient></defs>
+        {[0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1="0" x2={W} y1={y(m * f)} y2={y(m * f)} stroke="var(--line)" strokeDasharray="4 6" />)}
+        <path d={path(b)} fill="none" stroke="var(--muted2)" strokeWidth="2" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+        <path d={`${pa}L${x(upto)},${H - 24}L0,${H - 24}Z`} fill="url(#ag)" />
+        <path d={pa} fill="none" stroke="var(--a1)" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+        {[0, 6, 12, 18, 23].map((i) => <text key={i} x={x(i)} y={H - 4} fontSize="12" fill="var(--muted)" textAnchor="middle">{String(i).padStart(2, '0')}:00</text>)}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={H - 24} stroke="var(--line2)" />}
+      </svg>
+      {hover !== null && <div className="glass" style={{ position: 'absolute', top: 6, left: `${(hover / 23) * 100}%`, transform: 'translateX(-50%)', padding: '8px 12px', borderRadius: 12, fontSize: 12.5, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+        <b>{String(hover).padStart(2, '0')}:00</b> · היום {a[hover]} · אתמול {b[hover]}</div>}
+    </div>
+  );
+}
+function Donut({ parts, total }) {
+  const R = 54, C = 2 * Math.PI * R; let off = 0;
+  return <svg width="150" height="150" viewBox="0 0 150 150" style={{ flex: '0 0 auto' }}>
+    <circle cx="75" cy="75" r={R} fill="none" stroke="var(--panel2)" strokeWidth="18" />
+    {parts.map(([v, c], i) => { const len = (v / total) * C; const el = <circle key={i} cx="75" cy="75" r={R} fill="none" stroke={c} strokeWidth="18" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} transform="rotate(-90 75 75)" strokeLinecap="butt" />; off += len; return el; })}
+    <text x="75" y="72" textAnchor="middle" fontSize="24" fontWeight="900" fill="var(--txt)">{total}</text><text x="75" y="92" textAnchor="middle" fontSize="11" fill="var(--muted)">כניסות</text>
+  </svg>;
+}
+function DayBars({ days }) {
+  const m = Math.max(1, ...days.map((d) => d.c));
+  return <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 170, paddingTop: 10 }}>
+    {days.map((d) => <div key={d.day} title={`${d.day.slice(8)}/${d.day.slice(5, 7)} · ${d.c} שיחות · ${d.p} אנשים`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', gap: 2 }}>
+      <div style={{ height: `${(d.c / m) * 100}%`, minHeight: 3, borderRadius: '6px 6px 2px 2px', background: 'var(--grad)', position: 'relative' }}>
+        <div style={{ position: 'absolute', insetInline: 0, bottom: 0, height: `${(d.p / Math.max(1, d.c)) * 100}%`, background: 'rgba(255,255,255,.22)', borderRadius: 2 }} /></div>
+    </div>)}
+  </div>;
+}
+function UsageBars({ usage }) {
+  const by = {};
+  for (const u of usage) (by[u.kind] ||= []).push(u);
+  const kinds = Object.entries(by);
+  if (!kinds.length) return <Empty text="אין עדיין שימוש היום" />;
+  const COL = ['var(--a1)', 'var(--a2)', 'var(--a3)', '#ffd166', '#2ee6a8'];
+  return <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{kinds.map(([kind, arr]) => {
+    const t = arr.reduce((a, x) => a + x.n, 0);
+    return <div key={kind}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}><b>{kind}</b><span style={{ color: 'var(--muted)' }}>{t} בקשות</span></div>
+      <div style={{ display: 'flex', height: 12, borderRadius: 8, overflow: 'hidden', background: 'var(--panel2)' }}>{arr.map((x, i) => <div key={x.provider} title={`${x.provider} · ${x.n}`} style={{ width: `${(x.n / t) * 100}%`, background: COL[i % COL.length] }} />)}</div>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 5, fontSize: 11.5, color: 'var(--muted)' }}>{arr.map((x, i) => <span key={x.provider}><span style={{ color: COL[i % COL.length] }}>●</span> {x.provider} {x.n}</span>)}</div></div>;
+  })}</div>;
 }
 
 /* ============================ שיחות ============================ */
@@ -1010,7 +1315,8 @@ function LimitBox({ prof, onSave }) {
 }
 
 function BotUsers({ api, notify }) {
-  const [q, setQ] = useState('');
+  // חיפוש שהגיע מפלטת הפקודות (Ctrl+K)
+  const [q, setQ] = useState(() => { try { const x = sessionStorage.getItem('bot_q') || ''; sessionStorage.removeItem('bot_q'); return x; } catch { return ''; } });
   const [list, setList] = useState(null);
   const [sel, setSel] = useState(null);
   const [prof, setProf] = useState(null);

@@ -95,6 +95,7 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'services') return json({ services: await (await import('../../../lib/entries.js')).serviceStats(Number(new URL(request.url).searchParams.get('days')) || 7) });
     if (path === 'overview') return json(await overview());
+    if (path === 'pulse') { const { pulse } = await import('../../../lib/admin.js'); return json(await pulse()); }
     if (path === 'systems' && method === 'GET') return json({ systems: await listSystems() });
     if (path === 'systems/status' && method === 'POST') {
       const { did, status } = await body(request);
