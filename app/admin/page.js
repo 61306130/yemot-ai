@@ -2241,6 +2241,15 @@ function VoteData({ api, current }) {
   );
 }
 
+// שדה טקסט שמוגדר מחוץ לרכיב, כדי שלא ייבנה מחדש בכל רענון (אחרת המקלדת בטלפון נסגרת)
+function LiveText({ cfg, patch, field, ph }) {
+  const [v, setV] = useState(cfg[field] || '');
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setV(cfg[field] || ''); }, [cfg[field]]);
+  const commit = () => { focused.current = false; if (v !== (cfg[field] || '')) patch({ [field]: v }, 'נשמר'); };
+  return <input className="inp" value={v} placeholder={ph} onFocus={() => { focused.current = true; }} onChange={(e) => setV(e.target.value)}
+    onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />;
+}
 function VoteScreen({ api, notify }) {
   const [l, setL] = useState(null);
   const [k, setK] = useState(0);
@@ -2257,7 +2266,6 @@ function VoteScreen({ api, notify }) {
   const url = `${window.location.origin}/live/${l.token}`;
   const Chips = ({ field, opts }) => <div className="vt-chips">{opts.map(([v, t]) => <button key={String(v)} className={c[field] === v ? 'on' : ''} onClick={() => patch({ [field]: v })}>{t}</button>)}</div>;
   const Toggle = ({ field, label }) => <button className={c[field] ? 'on' : ''} onClick={() => patch({ [field]: !c[field] })}>{c[field] ? '✓ ' : ''}{label}</button>;
-  const Text = ({ field, ph }) => { const [v, setV] = useState(c[field] || ''); return <input className="inp" value={v} placeholder={ph} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (c[field] || '') && patch({ [field]: v }, 'נשמר')} />; };
   return (
     <div className="grid cols wide">
       <div className="card glass">
@@ -2270,9 +2278,9 @@ function VoteScreen({ api, notify }) {
           <Toggle field="showNums" label="מספרי מתמודדים" /><Toggle field="showLive" label="סימן שידור חי" /></div></div>
         <div className="vt-set"><div className="k">עיצוב</div><Chips field="theme" opts={[['aurora', 'זוהר'], ['midnight', 'חצות'], ['gold', 'זהב'], ['light', 'בהיר']]} /></div>
         <div className="vt-set"><div className="k">גודל טקסט</div><Chips field="scale" opts={[[0.8, 'קטן'], [1, 'רגיל'], [1.2, 'גדול'], [1.4, 'ענק']]} /></div>
-        <div className="vt-set"><div className="k">כותרת</div><Text field="headline" ph="ריק = שם ההצבעה" /></div>
-        <div className="vt-set"><div className="k">שורת משנה</div><Text field="subtitle" ph="למשל: גמר תחרות הכישרונות" /></div>
-        <div className="vt-set"><div className="k">מספר להצבעה</div><Text field="phone" ph="למשל: 077-2254689 שלוחה 9" /></div>
+        <div className="vt-set"><div className="k">כותרת</div><LiveText cfg={c} patch={patch} field="headline" ph="ריק = שם ההצבעה" /></div>
+        <div className="vt-set"><div className="k">שורת משנה</div><LiveText cfg={c} patch={patch} field="subtitle" ph="למשל: גמר תחרות הכישרונות" /></div>
+        <div className="vt-set"><div className="k">מספר להצבעה</div><LiveText cfg={c} patch={patch} field="phone" ph="למשל: 077-2254689 שלוחה 9" /></div>
         <div className="vt-set"><div className="k">הסתרת תוצאות</div><div className="vt-chips">
           <button className={c.blackout ? 'on' : ''} onClick={() => patch({ blackout: !c.blackout })}>{c.blackout ? '✓ התוצאות מוסתרות' : 'הסתר תוצאות (רק "ההצבעה בעיצומה")'}</button></div></div>
         <div className="vt-set"><div className="k">חשיפה דרמטית</div><div>
