@@ -1666,6 +1666,8 @@ function Voting({ api, notify }) {
                 </tr>))}</tbody></table>
           </div>)}
       </div>
+      <LiveDisplayCard notify={notify} />
+      <PastRoundsCard />
       <div className="grid cols">
         {/* תוצאות */}
         <div className="card glass">
@@ -1845,5 +1847,90 @@ function System({ api, notify }) {
         )}
       </div>
     </>
+  );
+}
+
+
+// ---------- תצוגה חיה לקהל ----------
+function LiveDisplayCard({ notify }) {
+  const [l, setL] = useState(null);
+  const load = () => api('voting/live').then(setL).catch((e) => notify(e.message, 'err'));
+  useEffect(() => { load(); }, []);
+  const set = async (b) => { try { setL(await api('voting/live', { method: 'POST', body: b })); notify(b.regen ? 'נוצר קישור חדש - הישן הפסיק לעבוד' : 'נשמר'); } catch (e) { notify(e.message, 'err'); } };
+  if (!l) return null;
+  const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/live/${l.token}`;
+  const modes = [['votes', 'קולות ואחוזים'], ['percent', 'אחוזים בלבד'], ['combined', 'תוצאה משולבת (שופטים + מאזינים)'], ['count', 'רק מספר המצביעים']];
+  return (
+    <div className="card glass" style={{ marginBottom: 14 }}>
+      <div className="ch"><div><h3>📺 תצוגה חיה לקהל</h3>
+        <p>מסך מלא שמתעדכן כל 3 שניות - לפתוח על מקרן או מסך מול הקהל. בלי מספרי טלפון, רק עם הקישור הזה</p></div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a className="btn sm" href={url} target="_blank" rel="noreferrer">פתיחה</a>
+          <button className="btn sm ghost" onClick={() => { navigator.clipboard?.writeText(url); notify('הקישור הועתק'); }}>העתקה</button>
+          <button className="btn sm ghost" onClick={() => confirm('ליצור קישור חדש? הקישור הנוכחי יפסיק לעבוד') && set({ regen: true })}>קישור חדש</button>
+        </div></div>
+      <div style={{ direction: 'ltr', fontFamily: 'monospace', fontSize: 13, opacity: 0.75, marginBottom: 10, wordBreak: 'break-all' }}>{url}</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ opacity: 0.7, alignSelf: 'center' }}>מה מוצג:</span>
+        {modes.map(([k, t]) => <button key={k} className={`btn sm ${l.mode === k ? '' : 'ghost'}`} onClick={() => set({ mode: k })}>{t}</button>)}
+      </div>
+    </div>
+  );
+}
+
+// ---------- הצבעות קודמות ----------
+function PastRoundsCard() {
+  const [list, setList] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [det, setDet] = useState(null);
+  useEffect(() => { api('voting/rounds').then((r) => setList(r.rounds)).catch(() => setList([])); }, []);
+  useEffect(() => { if (sel) { setDet(null); api(`voting/round?r=${sel}`).then(setDet).catch(() => {}); } }, [sel]);
+  const fmt = (d) => (d ? new Date(d).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  return (
+    <div className="card glass" style={{ marginBottom: 14 }}>
+      <div className="ch"><div><h3>הצבעות קודמות</h3><p>כל סבב שנספר (איפוס קולות פותח סבב חדש). לחיצה על סבב - פירוט מלא</p></div></div>
+      {!list ? <Loading /> : !list.length ? <Empty text="עוד אין הצבעות" /> : (
+        <div style={{ overflowX: 'auto' }}>
+          <style>{`.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:right;white-space:nowrap}.tbl th{opacity:.7;font-weight:600;font-size:13px}.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:rgba(255,255,255,.04)}`}</style>
+          <table className="tbl"><thead><tr><th>סבב</th><th>שם</th><th>מצביעים</th><th>מוביל בקולות</th><th>מתי</th></tr></thead>
+            <tbody>{list.map((r) => (
+              <tr key={r.round} className="click" onClick={() => setSel(r.round)} style={sel === r.round ? { background: 'rgba(56,189,248,.08)' } : null}>
+                <td>{r.round}{r.current ? ' (נוכחי)' : ''}</td><td>{r.title || '—'}</td><td>{r.votes}</td>
+                <td>{r.leader ? `${r.leader.num}. ${r.leader.name} (${r.leader.votes})` : '—'}</td>
+                <td>{fmt(r.first_at)} – {fmt(r.last_at)}</td>
+              </tr>))}</tbody></table>
+        </div>)}
+      {sel && (
+        <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,.08)' }}>
+          {!det ? <Loading /> : <>
+            <h3 style={{ marginBottom: 6 }}>סבב {det.round}{det.title ? ` · ${det.title}` : ''}</h3>
+            <p style={{ opacity: 0.7, marginBottom: 12 }}>{det.total} מצביעים · {fmt(det.firstAt)} – {fmt(det.lastAt)}{det.hasJudges ? ' · כולל ציוני שופטים' : ''}</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+              {det.rows.map((r, i) => (
+                <div key={r.num} style={{ display: 'grid', gridTemplateColumns: '170px 1fr 120px', gap: 10, alignItems: 'center' }}>
+                  <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{i === 0 && r.votes ? '👑 ' : ''}{r.num}. {r.name}</div>
+                  <div style={{ height: 14, background: 'rgba(255,255,255,.06)', borderRadius: 8, overflow: 'hidden' }}>
+                    <div style={{ width: `${det.rows[0].votes ? (r.votes / det.rows[0].votes) * 100 : 0}%`, height: '100%', background: '#38bdf8', borderRadius: 8 }} /></div>
+                  <div style={{ textAlign: 'left' }}>{r.votes} ({r.pct}%)</div>
+                </div>))}
+            </div>
+            {det.hasJudges && (
+              <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+                <table className="tbl"><thead><tr><th>מתמודד</th><th>ציון שופטים</th><th>נק' שופטים</th><th>נק' מאזינים</th><th>סה"כ</th></tr></thead>
+                  <tbody>{[...det.rows].sort((a, b) => b.final - a.final).map((r) => (
+                    <tr key={r.num}><td>{r.num}. {r.name}</td><td>{r.judge ?? '—'}</td><td>{r.judgePts}</td><td>{r.listenerPts}</td><td><b>{r.final}</b></td></tr>))}</tbody></table>
+              </div>)}
+            {det.timeline.length > 1 && <>
+              <p style={{ opacity: 0.7, marginBottom: 6 }}>קצב ההצבעה לפי שעה</p>
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 90 }}>
+                {det.timeline.map((h) => {
+                  const m = Math.max(...det.timeline.map((x) => x.votes));
+                  return <div key={h.hour} title={`${fmt(h.hour)} · ${h.votes} קולות`} style={{ flex: 1, minWidth: 4, height: `${(h.votes / m) * 100}%`, background: '#a78bfa', borderRadius: '4px 4px 0 0' }} />;
+                })}
+              </div>
+            </>}
+          </>}
+        </div>)}
+    </div>
   );
 }

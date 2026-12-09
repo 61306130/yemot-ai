@@ -9,7 +9,7 @@ import { runPodcast } from '../../../lib/podcast.js';
 import { getBulletin, refreshBulletin } from '../../../lib/news.js';
 import {
   getConfig, getCandidates, setCandidate, clearCandidates, setOpen, setTitle, resetVotes, resetAll, getResults,
-  getVoters, setMode, setJudgeScore, clearJudgeScore, getCombined,
+  getVoters, setMode, setJudgeScore, clearJudgeScore, getCombined, listRounds, roundDetails, liveSettings,
 } from '../../../lib/voting.js';
 import { say, speakToPath, previewVoice, cloudTtsUsage } from '../../../lib/voice.js';
 import { runCleanup } from '../../../lib/cleanup.js';
@@ -248,6 +248,13 @@ async function handle(request, ctx, internal = false) {
     if (path === 'voting' && method === 'GET') {
       const { config, results, total } = await getResults();
       return json({ config, candidates: await getCandidates(), results, total, combined: await getCombined() });
+    }
+    if (path === 'voting/rounds' && method === 'GET') return json({ rounds: await listRounds() });
+    if (path === 'voting/round' && method === 'GET') return json(await roundDetails(new URL(request.url).searchParams.get('r')));
+    if (path === 'voting/live' && method === 'GET') return json(await liveSettings(false));
+    if (path === 'voting/live' && method === 'POST') {
+      const b = await body(request);
+      return json(await liveSettings(!!b.regen, b.mode));
     }
     if (path === 'voting/judges' && method === 'POST') {
       // { scores: [{num, score}] } - score ריק = מחיקה

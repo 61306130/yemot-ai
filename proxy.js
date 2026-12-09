@@ -38,6 +38,8 @@ export function proxy(req) {
     url.pathname = '/admin' + p.slice(secret.length + 1);
     return NextResponse.rewrite(url);
   }
+  // תצוגה חיה של ההצבעה לקהל - דף ציבורי עם קוד סודי
+  if (p.startsWith('/live/')) return NextResponse.next();
   // שאר הדומיין של הניהול (וגם www) = אתר הבית של מבזק ב-Render
   const site = String(process.env.HOME_SITE_URL || 'https://mivzak360-ydkd.onrender.com').replace(/\/+$/, '');
   if (site && (onAdminHost || host === 'www.' + adminHost)) {
