@@ -1572,142 +1572,308 @@ function Transit({ api }) {
 }
 
 /* ============================ הצבעה ============================ */
-function Voting({ api, notify }) {
-  const [d, reload, err] = useLoad(() => api('voting'), [api]);
-  const [cands, setCands] = useState([]);
-  const [title, setTitle] = useState('');
-  useEffect(() => {
-    if (d) {
-      const arr = Array.from({ length: 10 }, (_, i) => {
-        const found = d.candidates.find((c) => c.num === i + 1);
-        return { num: i + 1, name: found?.name || '' };
-      });
-      // הרחבה אם יש מעל 10 מוגדרים
-      const maxNum = Math.max(10, ...d.candidates.map((c) => c.num));
-      for (let i = 11; i <= maxNum; i++) {
-        const f = d.candidates.find((c) => c.num === i);
-        arr.push({ num: i, name: f?.name || '' });
-      }
-      setCands(arr);
-      setTitle(d.config.title);
-    }
-  }, [d]);
+/* ============================ הצבעה ============================ */
+// לשוניות: לוח בקרה (חי) · מתמודדים והגדרות · שופטים · נתונים והיסטוריה · תצוגה לקהל · מצביעים
+const VOTE_CSS = `
+.vt-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;padding:6px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.vt-tabs button{border:0;background:transparent;color:var(--muted);padding:10px 16px;border-radius:13px;font-weight:600;font-size:14px;transition:.2s}
+.vt-tabs button.on{background:var(--grad);color:#fff;box-shadow:0 8px 24px rgba(124,92,255,.35)}
+.vt-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.vt-kpi{padding:16px 18px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
+.vt-kpi .v{font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.1}
+.vt-kpi .l{color:var(--muted);font-size:12.5px;margin-top:6px}
+.vt-row{display:grid;grid-template-columns:34px minmax(110px,190px) 1fr 120px;gap:12px;align-items:center;padding:7px 0}
+.vt-row .n{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--panel2);font-weight:700;font-size:13px}
+.vt-row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.vt-bar{height:16px;border-radius:9px;background:rgba(255,255,255,.06);overflow:hidden}
+.vt-bar>i{display:block;height:100%;border-radius:9px;background:var(--grad);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.vt-val{text-align:left;font-variant-numeric:tabular-nums;font-weight:700}
+.vt-val small{color:var(--muted);font-weight:500;margin-inline-start:4px}
+.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl th{color:var(--muted);font-weight:600;font-size:12.5px}.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:rgba(255,255,255,.03)}
+.vt-chips{display:flex;gap:6px;flex-wrap:wrap}
+.vt-chips button{border:1px solid var(--line2);background:transparent;color:var(--txt);padding:8px 13px;border-radius:12px;font-size:13px;transition:.15s}
+.vt-chips button.on{background:rgba(124,92,255,.18);border-color:var(--a1);color:#fff}
+.vt-set{display:grid;grid-template-columns:170px 1fr;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.vt-set:last-child{border-bottom:0}.vt-set .k{color:var(--muted);font-size:13.5px}
+.vt-preview{width:100%;aspect-ratio:16/9;border:1px solid var(--line2);border-radius:16px;background:#000;overflow:hidden}
+.vt-preview iframe{width:200%;height:200%;transform:scale(.5);transform-origin:0 0;border:0}
+html[dir=rtl] .vt-preview iframe{transform-origin:100% 0}
+.vt-spark{display:flex;align-items:flex-end;gap:2px;height:110px}
+.vt-spark i{flex:1;min-width:3px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--a2),var(--a1));opacity:.9}
+@media(max-width:700px){.vt-row{grid-template-columns:28px minmax(80px,120px) 1fr 86px}.vt-set{grid-template-columns:1fr}}
+`;
+const fmtT = (d) => (d ? new Date(d).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const fmtH = (d) => (d ? new Date(d).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '');
 
-  const saveCands = async () => {
-    try { await api('voting/candidates', { method: 'POST', body: { candidates: cands.filter((c) => c.name.trim()) } });
-      await api('voting/title', { method: 'POST', body: { title } });
-      notify('המתמודדים נשמרו'); reload(); } catch (e) { notify(e.message, 'err'); }
-  };
+function Voting({ api, notify }) {
+  const [tab, setTab] = useState('dash');
+  const [d, reload, err] = useLoad(() => api('voting'), [api]);
+  if (err) return <><Head title="הצבעה" /><div className="card glass"><Empty text={err} /></div></>;
+  if (!d) return <><Head title="הצבעה" /><Loading /></>;
   const toggle = async () => {
     try { await api('voting/open', { method: 'POST', body: { open: !d.config.is_open } }); notify(d.config.is_open ? 'ההצבעה נסגרה' : 'ההצבעה נפתחה'); reload(); }
     catch (e) { notify(e.message, 'err'); }
   };
-  const setMode = async (mode) => {
-    try { await api('voting/mode', { method: 'POST', body: { mode } }); notify(mode === 'numbers' ? 'מעכשיו: הצבעה בהקשת מספר (בלי הקראת שמות)' : 'מעכשיו: הצבעה רגילה עם הקראת השמות'); reload(); }
-    catch (e) { notify(e.message, 'err'); }
-  };
-  const reset = async (all) => {
-    const q = all
-      ? 'איפוס מלא: למחוק את כל הקולות וגם את כל שמות המתמודדים?'
-      : 'לאפס את הקולות בלבד? שמות המתמודדים יישארו.';
-    if (!confirm(q)) return;
-    try {
-      await api('voting/reset', { method: 'POST', body: { all: !!all } });
-      notify(all ? 'בוצע איפוס מלא' : 'הקולות אופסו');
-      reload();
-    } catch (e) { notify(e.message, 'err'); }
-  };
-  const addRow = () => setCands((p) => p.length >= 30 ? p : [...p, { num: p.length + 1, name: '' }]);
-  const [judges, setJudges] = useState({});
-  useEffect(() => { if (d?.combined) setJudges(Object.fromEntries(d.combined.rows.map((r) => [r.num, r.judge ?? '']))); }, [d]);
-  const saveJudges = async () => {
-    try {
-      await api('voting/judges', { method: 'POST', body: { scores: Object.entries(judges).map(([num, score]) => ({ num: Number(num), score: score === '' ? '' : Number(score) })) } });
-      notify('ציוני השופטים נשמרו'); reload();
-    } catch (e) { notify(e.message, 'err'); }
-  };
-
-  if (err) return <><Head title="הצבעה" /><div className="card glass"><Empty text={err} /></div></>;
-  if (!d) return <><Head title="הצבעה" /><Loading /></>;
-  const maxV = Math.max(1, ...d.results.map((r) => r.votes));
-  const leader = d.results[0];
-
+  const tabs = [['dash', 'לוח בקרה'], ['setup', 'מתמודדים והגדרות'], ['judges', 'שופטים'], ['data', 'נתונים והיסטוריה'], ['screen', 'תצוגה לקהל'], ['voters', 'מצביעים']];
   return (
     <>
-      <Head title="הצבעה · המוכשר" sub="תוכנית הכישרונות של הישיבה · עד 30 מתמודדים · קול אחד לכל מתקשר"
-        right={<div style={{ display: 'flex', gap: 8 }}>
+      <style>{VOTE_CSS}</style>
+      <Head title={`הצבעה · ${d.config.title}`} sub={`סבב ${d.config.round} · ${d.total} קולות · ${d.config.mode === 'numbers' ? 'הצבעה בהקשה' : 'הצבעה עם הקראת שמות'}`}
+        right={<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <span className="live" style={{ background: d.config.is_open ? 'rgba(46,230,168,.12)' : 'var(--panel)' }}>
             <span className="dot" style={{ background: d.config.is_open ? 'var(--ok)' : 'var(--muted2)', animation: d.config.is_open ? '' : 'none' }} />
             {d.config.is_open ? 'פתוחה' : 'סגורה'}</span>
           <button className={`btn sm ${d.config.is_open ? 'danger' : ''}`} onClick={toggle}>{d.config.is_open ? 'סגור הצבעה' : 'פתח הצבעה'}</button>
         </div>} />
-      <div className="card glass" style={{ marginBottom: 14 }}>
-        <div className="ch"><div><h3>אופן ההצבעה</h3>
-          <p>{d.config.mode === 'numbers' ? 'בהקשה: המצביעים שומעים רק "אנא הקישו את מספר המתמודד" - בלי הקראת שמות, יחס שווה לכולם' : 'רגילה: המצביעים שומעים את רשימת השמות והמספרים'} · אפשר להחליף גם באמצע הצבעה פעילה</p></div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className={`btn sm ${d.config.mode === 'numbers' ? 'ghost' : ''}`} onClick={() => setMode('names')}>רגילה (שמות)</button>
-            <button className={`btn sm ${d.config.mode === 'numbers' ? '' : 'ghost'}`} onClick={() => setMode('numbers')}>בהקשה (מספרים)</button>
-          </div></div>
-      </div>
-      <div className="card glass" style={{ marginBottom: 14 }}>
-        <div className="ch"><div><h3>ציוני שופטים ותוצאה משולבת</h3>
-          <p>שופטים 0–40 לכל מתמודד · משקל 60/40: 60 נקודות שופטים מתחלקות לפי הציונים, 40 נקודות מאזינים לפי הקולות{d.combined?.missing?.length ? ` · חסר ציון ל-${d.combined.missing.length} מתמודדים` : ''}</p></div>
-          <button className="btn sm" onClick={saveJudges}>שמור ציונים</button></div>
-        {!d.combined?.rows?.length ? <Empty text="אין מתמודדים" /> : (
-          <div style={{ overflowX: 'auto' }}>
-            <style>{`.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:right;white-space:nowrap}.tbl th{opacity:.7;font-weight:600;font-size:13px}`}</style>
-            <table className="tbl"><thead><tr><th>#</th><th>מתמודד</th><th>ציון שופטים (0–40)</th><th>קולות מאזינים</th><th>נק' שופטים (60)</th><th>נק' מאזינים (40)</th><th>סה"כ</th></tr></thead>
-              <tbody>{d.combined.rows.map((r, i) => (
-                <tr key={r.num}>
-                  <td>{r.num}</td><td>{i === 0 && r.final > 0 ? '👑 ' : ''}{r.name}</td>
-                  <td><input className="inp" style={{ width: 80, padding: '6px 8px' }} type="number" min="0" max="40" value={judges[r.num] ?? ''}
-                    onChange={(e) => setJudges((p) => ({ ...p, [r.num]: e.target.value }))} /></td>
-                  <td>{r.votes}</td><td>{r.judgePts}</td><td>{r.listenerPts}</td><td><b>{r.final}</b></td>
-                </tr>))}</tbody></table>
-          </div>)}
-      </div>
-      <LiveDisplayCard api={api} notify={notify} />
-      <PastRoundsCard api={api} />
-      <div className="grid cols">
-        {/* תוצאות */}
-        <div className="card glass">
-          <div className="ch"><div><h3>תוצאות חיות</h3><p>סך הכל {d.total} קולות</p></div>
-            <button className="btn ghost sm" onClick={reload}>רענן</button></div>
-          {!d.total ? <Empty icon="🗳️" text="אין קולות עדיין" /> : (
-            <div>
-              {d.results.filter((r) => r.votes > 0 || d.candidates.length <= 8).map((r) => (
-                <div className="resrow" key={r.num}>
-                  <div className="rn">{r === leader && r.votes > 0 && <span className="crown">👑 </span>}{r.name}</div>
-                  <div className="rt"><div className="resbar" style={{ width: `${Math.max(12, (r.votes / maxV) * 100)}%` }}>{r.votes}</div></div>
-                </div>
-              ))}
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-            <button className="btn ghost sm" onClick={() => reset(false)}>איפוס קולות בלבד</button>
-            <button className="btn danger sm" onClick={() => reset(true)}>איפוס מלא (כולל שמות)</button>
-          </div>
-        </div>
-        {/* מועמדים */}
-        <div className="card glass">
-          <div className="ch"><div><h3>מתמודדים והגדרות</h3><p>{cands.filter((c) => c.name.trim()).length} מוגדרים</p></div>
-            <button className="btn sm" onClick={saveCands}>שמור</button></div>
-          <label className="fld"><span className="lb">כותרת ההצבעה</span>
-            <input className="inp" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="למשל: הצבעה לוועד" /></label>
-          <div style={{ maxHeight: 340, overflowY: 'auto', margin: '0 -4px', padding: '0 4px' }}>
-            {cands.map((c, i) => (
-              <div className="cand" key={c.num}>
-                <div className="num">{c.num}</div>
-                <input className="inp" style={{ padding: '9px 12px' }} value={c.name} placeholder={`מתמודד ${c.num}`}
-                  onChange={(e) => setCands((p) => p.map((x) => x.num === c.num ? { ...x, name: e.target.value } : x))} />
-              </div>
-            ))}
-          </div>
-          {cands.length < 30 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={addRow}>+ הוסף מתמודד</button>}
-        </div>
-      </div>
-      <Voters api={api} />
+      <div className="vt-tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === 'dash' && <VoteDash api={api} round={d.config.round} />}
+      {tab === 'setup' && <VoteSetup api={api} notify={notify} d={d} reload={reload} />}
+      {tab === 'judges' && <VoteJudges api={api} notify={notify} d={d} reload={reload} />}
+      {tab === 'data' && <VoteData api={api} current={d.config.round} />}
+      {tab === 'screen' && <VoteScreen api={api} notify={notify} />}
+      {tab === 'voters' && <Voters api={api} />}
     </>
+  );
+}
+
+// נתוני סבב (ריענון אוטומטי לסבב הנוכחי)
+function useRound(api, round, live) {
+  const [d, setD] = useState(null);
+  useEffect(() => {
+    let stop = false;
+    const load = () => api(`voting/round?r=${round}`).then((x) => !stop && setD(x)).catch(() => {});
+    setD(null); load();
+    const id = live ? setInterval(load, 5000) : null;
+    return () => { stop = true; id && clearInterval(id); };
+  }, [api, round, live]);
+  return d;
+}
+
+function RoundView({ d, compact }) {
+  const s = d.stats;
+  const max = Math.max(1, ...d.rows.map((r) => r.votes));
+  const kpis = [
+    ['מצביעים', d.total], ['ב-10 הדקות האחרונות', s.last10m], ['בשעה האחרונה', s.lastHour], ['ממוצע לשעה', s.perHour],
+    ['פער בין מקום 1 ל-2', s.margin], ['מתמודדים שקיבלו קולות', `${s.withVotes}/${s.candidates}`],
+    ['מצביעים עם שם רשום', d.total ? `${Math.round((s.named / d.total) * 100)}%` : '—'], ['מתקשרים חדשים שהגיעו להצביע', s.newcomers],
+  ];
+  return (
+    <>
+      <div className="vt-kpis">{kpis.slice(0, compact ? 4 : 8).map(([l, v]) => <div className="vt-kpi" key={l}><div className="v">{v ?? 0}</div><div className="l">{l}</div></div>)}</div>
+      <div className="grid cols wide">
+        <div className="card glass">
+          <div className="ch"><div><h3>תוצאות לפי קולות</h3><p>{d.total} מצביעים{d.current && d.isOpen ? ' · מתעדכן כל 5 שניות' : ''}</p></div></div>
+          {!d.rows.length ? <Empty text="אין מתמודדים" /> : d.rows.map((r, i) => (
+            <div className="vt-row" key={r.num}>
+              <div className="n">{r.num}</div>
+              <div className="nm">{i === 0 && r.votes ? '👑 ' : ''}{r.name}</div>
+              <div className="vt-bar"><i style={{ width: `${(r.votes / max) * 100}%` }} /></div>
+              <div className="vt-val">{r.votes}<small>{r.pct}%</small></div>
+            </div>))}
+        </div>
+        <div className="card glass">
+          <div className="ch"><div><h3>קצב ההצבעה</h3><p>כל עמודה = {d.step === 300 ? '5 דקות' : d.step === 900 ? 'רבע שעה' : 'שעה'}{s.peak ? ` · שיא: ${s.peak.votes} ב-${fmtH(s.peak.at)}` : ''}</p></div></div>
+          {d.timeline.length < 2 ? <Empty text="עוד אין מספיק נתונים" /> : <>
+            <div className="vt-spark">{(() => { const m = Math.max(...d.timeline.map((x) => x.votes)); return d.timeline.map((x) => <i key={x.at} title={`${fmtT(x.at)} · ${x.votes}`} style={{ height: `${Math.max(4, (x.votes / m) * 100)}%` }} />); })()}</div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: 12, marginTop: 6 }}><span>{fmtT(s.firstAt)}</span><span>{fmtT(s.lastAt)}</span></div>
+          </>}
+          {!compact && d.race.length > 1 && <RaceChart d={d} />}
+        </div>
+      </div>
+      {d.hasJudges && !compact && (
+        <div className="card glass" style={{ marginTop: 14 }}>
+          <div className="ch"><div><h3>תוצאה משולבת</h3><p>שופטים 60% · מאזינים 40%{d.judgesMissing ? ` · חסר ציון ל-${d.judgesMissing}` : ''}</p></div></div>
+          <div style={{ overflowX: 'auto' }}><table className="tbl"><thead><tr><th>מקום</th><th>מתמודד</th><th>ציון שופטים</th><th>קולות</th><th>נק' שופטים</th><th>נק' מאזינים</th><th>סה"כ</th></tr></thead>
+            <tbody>{[...d.rows].sort((a, b) => b.final - a.final).map((r, i) => (
+              <tr key={r.num}><td>{i + 1}</td><td>{i === 0 ? '👑 ' : ''}{r.num}. {r.name}</td><td>{r.judge ?? '—'}</td><td>{r.votes}</td><td>{r.judgePts}</td><td>{r.listenerPts}</td><td><b>{r.final}</b></td></tr>))}</tbody></table></div>
+        </div>)}
+    </>
+  );
+}
+
+// גרף "מירוץ": קולות מצטברים לאורך הזמן ל-5 המובילים
+function RaceChart({ d }) {
+  const top = d.rows.slice(0, 5);
+  const colors = ['#7c5cff', '#19d3ff', '#ff5c9d', '#ffd166', '#2ee6a8'];
+  const W = 600, H = 160, n = d.race.length;
+  const max = Math.max(1, ...top.map((c) => d.race[n - 1]['c' + c.num] || 0));
+  const pts = (num) => d.race.map((p, i) => `${(i / (n - 1)) * W},${H - ((p['c' + num] || 0) / max) * (H - 10) - 4}`).join(' ');
+  return (
+    <div style={{ marginTop: 18 }}>
+      <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 8 }}>המירוץ - קולות מצטברים של 5 המובילים</p>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 160, direction: 'ltr' }} preserveAspectRatio="none">
+        {top.map((c, i) => <polyline key={c.num} points={pts(c.num)} fill="none" stroke={colors[i]} strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />)}
+      </svg>
+      <div className="vt-chips" style={{ marginTop: 6 }}>{top.map((c, i) => <span key={c.num} style={{ fontSize: 12.5, color: colors[i] }}>● {c.name}</span>)}</div>
+    </div>
+  );
+}
+
+function VoteDash({ api, round }) {
+  const d = useRound(api, round, true);
+  if (!d) return <Loading />;
+  return <RoundView d={d} />;
+}
+
+function VoteSetup({ api, notify, d, reload }) {
+  const [cands, setCands] = useState([]);
+  const [title, setTitle] = useState('');
+  useEffect(() => {
+    const maxNum = Math.max(10, ...d.candidates.map((c) => c.num));
+    setCands(Array.from({ length: maxNum }, (_, i) => ({ num: i + 1, name: d.candidates.find((c) => c.num === i + 1)?.name || '' })));
+    setTitle(d.config.title);
+  }, [d]);
+  const save = async () => {
+    try { await api('voting/candidates', { method: 'POST', body: { candidates: cands.filter((c) => c.name.trim()) } });
+      await api('voting/title', { method: 'POST', body: { title } }); notify('נשמר'); reload(); } catch (e) { notify(e.message, 'err'); }
+  };
+  const setMode = async (mode) => {
+    try { await api('voting/mode', { method: 'POST', body: { mode } }); notify('אופן ההצבעה עודכן'); reload(); } catch (e) { notify(e.message, 'err'); }
+  };
+  const reset = async (all) => {
+    if (!confirm(all ? 'איפוס מלא: לפתוח סבב חדש ולמחוק את שמות המתמודדים? (הסבב הנוכחי נשמר בהיסטוריה)' : 'לפתוח סבב חדש? הקולות הנוכחיים נשמרים בהיסטוריה, המתמודדים נשארים.')) return;
+    try { await api('voting/reset', { method: 'POST', body: { all: !!all } }); notify('נפתח סבב חדש'); reload(); } catch (e) { notify(e.message, 'err'); }
+  };
+  return (
+    <div className="grid cols">
+      <div className="card glass">
+        <div className="ch"><div><h3>מתמודדים</h3><p>{cands.filter((c) => c.name.trim()).length} מוגדרים · עד 30</p></div><button className="btn sm" onClick={save}>שמירה</button></div>
+        <label className="fld"><span className="lb">שם ההצבעה</span><input className="inp" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+        <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+          {cands.map((c) => (
+            <div className="cand" key={c.num}><div className="num">{c.num}</div>
+              <input className="inp" style={{ padding: '9px 12px' }} value={c.name} placeholder={`מתמודד ${c.num}`}
+                onChange={(e) => setCands((p) => p.map((x) => (x.num === c.num ? { ...x, name: e.target.value } : x)))} /></div>))}
+        </div>
+        {cands.length < 30 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setCands((p) => [...p, { num: p.length + 1, name: '' }])}>+ מתמודד</button>}
+      </div>
+      <div className="card glass">
+        <h3 style={{ marginBottom: 12 }}>הגדרות</h3>
+        <div className="vt-set"><div className="k">אופן ההצבעה בטלפון</div>
+          <div className="vt-chips">
+            <button className={d.config.mode !== 'numbers' ? 'on' : ''} onClick={() => setMode('names')}>הקראת שמות</button>
+            <button className={d.config.mode === 'numbers' ? 'on' : ''} onClick={() => setMode('numbers')}>הקשת מספר בלבד (יחס שווה)</button>
+          </div></div>
+        <div className="vt-set"><div className="k">סבב חדש</div>
+          <div className="vt-chips">
+            <button onClick={() => reset(false)}>סבב חדש (אותם מתמודדים)</button>
+            <button onClick={() => reset(true)} style={{ borderColor: 'var(--bad)', color: 'var(--bad)' }}>סבב חדש ומחיקת מתמודדים</button>
+          </div></div>
+        <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 10 }}>כל סבב נשמר בהיסטוריה עם כל הנתונים - בלשונית "נתונים והיסטוריה".</p>
+      </div>
+    </div>
+  );
+}
+
+function VoteJudges({ api, notify, d, reload }) {
+  const [j, setJ] = useState({});
+  useEffect(() => { if (d?.combined) setJ(Object.fromEntries(d.combined.rows.map((r) => [r.num, r.judge ?? '']))); }, [d]);
+  const save = async () => {
+    try { await api('voting/judges', { method: 'POST', body: { scores: Object.entries(j).map(([num, score]) => ({ num: Number(num), score: score === '' ? '' : Number(score) })) } });
+      notify('ציוני השופטים נשמרו'); reload(); } catch (e) { notify(e.message, 'err'); }
+  };
+  const rows = d.combined?.rows || [];
+  return (
+    <div className="card glass">
+      <div className="ch"><div><h3>ציוני שופטים</h3><p>0–40 לכל מתמודד · השופטים 60%, המאזינים 40%{d.combined?.missing?.length ? ` · חסר ציון ל-${d.combined.missing.length}` : ''}</p></div>
+        <button className="btn sm" onClick={save}>שמירה</button></div>
+      {!rows.length ? <Empty text="אין מתמודדים" /> : (
+        <div style={{ overflowX: 'auto' }}><table className="tbl"><thead><tr><th>מקום</th><th>מתמודד</th><th>ציון (0–40)</th><th>קולות</th><th>נק' שופטים</th><th>נק' מאזינים</th><th>סה"כ</th></tr></thead>
+          <tbody>{rows.map((r, i) => (
+            <tr key={r.num}><td>{i + 1}</td><td>{i === 0 && r.final > 0 ? '👑 ' : ''}{r.num}. {r.name}</td>
+              <td><input className="inp" style={{ width: 84, padding: '6px 8px' }} type="number" min="0" max="40" value={j[r.num] ?? ''} onChange={(e) => setJ((p) => ({ ...p, [r.num]: e.target.value }))} /></td>
+              <td>{r.votes}</td><td>{r.judgePts}</td><td>{r.listenerPts}</td><td><b>{r.final}</b></td></tr>))}</tbody></table></div>)}
+    </div>
+  );
+}
+
+function VoteData({ api, current }) {
+  const [list, setList] = useState(null);
+  const [sel, setSel] = useState(current);
+  useEffect(() => { api('voting/rounds').then((r) => setList(r.rounds)).catch(() => setList([])); }, [api]);
+  const d = useRound(api, sel, sel === current);
+  return (
+    <>
+      <div className="card glass" style={{ marginBottom: 14 }}>
+        <div className="ch"><div><h3>כל ההצבעות</h3><p>לחיצה על סבב - כל הנתונים שלו</p></div></div>
+        {!list ? <Loading /> : !list.length ? <Empty text="עוד אין הצבעות" /> : (
+          <div style={{ overflowX: 'auto' }}><table className="tbl"><thead><tr><th>סבב</th><th>שם</th><th>מצביעים</th><th>מוביל</th><th>מתי</th></tr></thead>
+            <tbody>{list.map((r) => (
+              <tr key={r.round} className="click" onClick={() => setSel(r.round)} style={sel === r.round ? { background: 'rgba(124,92,255,.12)' } : null}>
+                <td>{r.round}{r.current ? ' · נוכחי' : ''}</td><td>{r.title || '—'}</td><td>{r.votes}</td>
+                <td>{r.leader ? `${r.leader.name || 'מתמודד ' + r.leader.num} (${r.leader.votes})` : '—'}</td><td>{fmtT(r.first_at)} – {fmtT(r.last_at)}</td></tr>))}</tbody></table></div>)}
+      </div>
+      {!d ? <Loading /> : <>
+        <h3 style={{ margin: '4px 0 12px' }}>סבב {d.round}{d.title ? ` · ${d.title}` : ''}{d.current ? ' (נוכחי)' : ''}</h3>
+        <RoundView d={d} />
+      </>}
+    </>
+  );
+}
+
+function VoteScreen({ api, notify }) {
+  const [l, setL] = useState(null);
+  const [k, setK] = useState(0);
+  useEffect(() => { api('voting/live').then(setL).catch((e) => notify(e.message, 'err')); }, [api]);
+  const patch = async (p, msg) => {
+    try { setL(await api('voting/live', { method: 'POST', body: { patch: p } })); if (msg) notify(msg); } catch (e) { notify(e.message, 'err'); }
+  };
+  const regen = async () => {
+    if (!confirm('ליצור קישור חדש? הקישור הנוכחי יפסיק לעבוד מיד')) return;
+    try { setL(await api('voting/live', { method: 'POST', body: { regen: true } })); setK((x) => x + 1); notify('נוצר קישור חדש'); } catch (e) { notify(e.message, 'err'); }
+  };
+  if (!l) return <Loading />;
+  const c = l.cfg;
+  const url = `${window.location.origin}/live/${l.token}`;
+  const Chips = ({ field, opts }) => <div className="vt-chips">{opts.map(([v, t]) => <button key={String(v)} className={c[field] === v ? 'on' : ''} onClick={() => patch({ [field]: v })}>{t}</button>)}</div>;
+  const Toggle = ({ field, label }) => <button className={c[field] ? 'on' : ''} onClick={() => patch({ [field]: !c[field] })}>{c[field] ? '✓ ' : ''}{label}</button>;
+  const Text = ({ field, ph }) => { const [v, setV] = useState(c[field] || ''); return <input className="inp" value={v} placeholder={ph} onChange={(e) => setV(e.target.value)} onBlur={() => v !== (c[field] || '') && patch({ [field]: v }, 'נשמר')} />; };
+  return (
+    <div className="grid cols wide">
+      <div className="card glass">
+        <div className="ch"><div><h3>מה הקהל רואה</h3><p>כל שינוי מופיע על המסך תוך 3 שניות</p></div></div>
+        <div className="vt-set"><div className="k">מה להציג</div><Chips field="mode" opts={[['votes', 'קולות'], ['percent', 'אחוזים'], ['combined', 'שופטים + מאזינים'], ['count', 'רק מספר המצביעים']]} /></div>
+        <div className="vt-set"><div className="k">סדר</div><Chips field="order" opts={[['rank', 'לפי המיקום'], ['number', 'לפי מספר מתמודד']]} /></div>
+        <div className="vt-set"><div className="k">כמה מתמודדים</div><Chips field="topN" opts={[[0, 'כולם'], [3, '3 הראשונים'], [5, '5 הראשונים'], [10, '10 הראשונים']]} /></div>
+        <div className="vt-set"><div className="k">פרטים על המסך</div><div className="vt-chips">
+          <Toggle field="showValues" label="מספרים ליד הפסים" /><Toggle field="showTotal" label="סך המצביעים" /><Toggle field="showCrown" label="כתר למוביל" />
+          <Toggle field="showNums" label="מספרי מתמודדים" /><Toggle field="showLive" label="סימן שידור חי" /></div></div>
+        <div className="vt-set"><div className="k">עיצוב</div><Chips field="theme" opts={[['aurora', 'זוהר'], ['midnight', 'חצות'], ['gold', 'זהב'], ['light', 'בהיר']]} /></div>
+        <div className="vt-set"><div className="k">גודל טקסט</div><Chips field="scale" opts={[[0.8, 'קטן'], [1, 'רגיל'], [1.2, 'גדול'], [1.4, 'ענק']]} /></div>
+        <div className="vt-set"><div className="k">כותרת</div><Text field="headline" ph="ריק = שם ההצבעה" /></div>
+        <div className="vt-set"><div className="k">שורת משנה</div><Text field="subtitle" ph="למשל: גמר תחרות הכישרונות" /></div>
+        <div className="vt-set"><div className="k">מספר להצבעה</div><Text field="phone" ph="למשל: 077-2254689 שלוחה 9" /></div>
+        <div className="vt-set"><div className="k">הסתרת תוצאות</div><div className="vt-chips">
+          <button className={c.blackout ? 'on' : ''} onClick={() => patch({ blackout: !c.blackout })}>{c.blackout ? '✓ התוצאות מוסתרות' : 'הסתר תוצאות (רק "ההצבעה בעיצומה")'}</button></div></div>
+        <div className="vt-set"><div className="k">חשיפה דרמטית</div><div>
+          <div className="vt-chips">
+            <button className={c.reveal ? 'on' : ''} onClick={() => patch({ reveal: !c.reveal, revealStep: 0, blackout: false })}>{c.reveal ? '✓ מצב חשיפה פעיל' : 'הפעל מצב חשיפה'}</button>
+            {c.reveal && <>
+              <button onClick={() => patch({ revealStep: c.revealStep + 1 })} style={{ background: 'var(--grad)', border: 0, color: '#fff' }}>חשוף את הבא ▶</button>
+              <button onClick={() => patch({ revealStep: Math.max(0, c.revealStep - 1) })}>◀ חזור</button>
+              <button onClick={() => patch({ revealStep: 0 })}>התחל מחדש</button>
+            </>}
+          </div>
+          <p style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 8 }}>המקומות מתגלים מהאחרון לראשון בכל לחיצה. בחשיפת המקום הראשון - חגיגה על המסך 🎉 · נחשפו עד עכשיו: {c.revealStep}</p>
+        </div></div>
+      </div>
+      <div>
+        <div className="card glass" style={{ marginBottom: 14 }}>
+          <div className="ch"><div><h3>קישור למסך</h3><p>לפתוח במחשב שמחובר למקרן, ולהעביר למסך מלא (F11)</p></div></div>
+          <div style={{ direction: 'ltr', fontFamily: 'monospace', fontSize: 12.5, color: 'var(--muted)', wordBreak: 'break-all', marginBottom: 10 }}>{url}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <a className="btn sm" href={url} target="_blank" rel="noreferrer">פתיחה</a>
+            <button className="btn sm ghost" onClick={() => { navigator.clipboard?.writeText(url); notify('הקישור הועתק'); }}>העתקה</button>
+            <button className="btn sm ghost" onClick={regen}>קישור חדש</button>
+          </div>
+        </div>
+        <div className="card glass">
+          <div className="ch"><div><h3>תצוגה מקדימה</h3><p>בדיוק מה שעל המסך עכשיו</p></div></div>
+          <div className="vt-preview"><iframe key={k} src={url} title="preview" /></div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1847,90 +2013,5 @@ function System({ api, notify }) {
         )}
       </div>
     </>
-  );
-}
-
-
-// ---------- תצוגה חיה לקהל ----------
-function LiveDisplayCard({ api, notify }) {
-  const [l, setL] = useState(null);
-  const load = () => api('voting/live').then(setL).catch((e) => notify(e.message, 'err'));
-  useEffect(() => { load(); }, []);
-  const set = async (b) => { try { setL(await api('voting/live', { method: 'POST', body: b })); notify(b.regen ? 'נוצר קישור חדש - הישן הפסיק לעבוד' : 'נשמר'); } catch (e) { notify(e.message, 'err'); } };
-  if (!l) return null;
-  const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/live/${l.token}`;
-  const modes = [['votes', 'קולות ואחוזים'], ['percent', 'אחוזים בלבד'], ['combined', 'תוצאה משולבת (שופטים + מאזינים)'], ['count', 'רק מספר המצביעים']];
-  return (
-    <div className="card glass" style={{ marginBottom: 14 }}>
-      <div className="ch"><div><h3>📺 תצוגה חיה לקהל</h3>
-        <p>מסך מלא שמתעדכן כל 3 שניות - לפתוח על מקרן או מסך מול הקהל. בלי מספרי טלפון, רק עם הקישור הזה</p></div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <a className="btn sm" href={url} target="_blank" rel="noreferrer">פתיחה</a>
-          <button className="btn sm ghost" onClick={() => { navigator.clipboard?.writeText(url); notify('הקישור הועתק'); }}>העתקה</button>
-          <button className="btn sm ghost" onClick={() => confirm('ליצור קישור חדש? הקישור הנוכחי יפסיק לעבוד') && set({ regen: true })}>קישור חדש</button>
-        </div></div>
-      <div style={{ direction: 'ltr', fontFamily: 'monospace', fontSize: 13, opacity: 0.75, marginBottom: 10, wordBreak: 'break-all' }}>{url}</div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ opacity: 0.7, alignSelf: 'center' }}>מה מוצג:</span>
-        {modes.map(([k, t]) => <button key={k} className={`btn sm ${l.mode === k ? '' : 'ghost'}`} onClick={() => set({ mode: k })}>{t}</button>)}
-      </div>
-    </div>
-  );
-}
-
-// ---------- הצבעות קודמות ----------
-function PastRoundsCard({ api }) {
-  const [list, setList] = useState(null);
-  const [sel, setSel] = useState(null);
-  const [det, setDet] = useState(null);
-  useEffect(() => { api('voting/rounds').then((r) => setList(r.rounds)).catch(() => setList([])); }, []);
-  useEffect(() => { if (sel) { setDet(null); api(`voting/round?r=${sel}`).then(setDet).catch(() => {}); } }, [sel]);
-  const fmt = (d) => (d ? new Date(d).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
-  return (
-    <div className="card glass" style={{ marginBottom: 14 }}>
-      <div className="ch"><div><h3>הצבעות קודמות</h3><p>כל סבב שנספר (איפוס קולות פותח סבב חדש). לחיצה על סבב - פירוט מלא</p></div></div>
-      {!list ? <Loading /> : !list.length ? <Empty text="עוד אין הצבעות" /> : (
-        <div style={{ overflowX: 'auto' }}>
-          <style>{`.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08);text-align:right;white-space:nowrap}.tbl th{opacity:.7;font-weight:600;font-size:13px}.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:rgba(255,255,255,.04)}`}</style>
-          <table className="tbl"><thead><tr><th>סבב</th><th>שם</th><th>מצביעים</th><th>מוביל בקולות</th><th>מתי</th></tr></thead>
-            <tbody>{list.map((r) => (
-              <tr key={r.round} className="click" onClick={() => setSel(r.round)} style={sel === r.round ? { background: 'rgba(56,189,248,.08)' } : null}>
-                <td>{r.round}{r.current ? ' (נוכחי)' : ''}</td><td>{r.title || '—'}</td><td>{r.votes}</td>
-                <td>{r.leader ? `${r.leader.num}. ${r.leader.name} (${r.leader.votes})` : '—'}</td>
-                <td>{fmt(r.first_at)} – {fmt(r.last_at)}</td>
-              </tr>))}</tbody></table>
-        </div>)}
-      {sel && (
-        <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,.08)' }}>
-          {!det ? <Loading /> : <>
-            <h3 style={{ marginBottom: 6 }}>סבב {det.round}{det.title ? ` · ${det.title}` : ''}</h3>
-            <p style={{ opacity: 0.7, marginBottom: 12 }}>{det.total} מצביעים · {fmt(det.firstAt)} – {fmt(det.lastAt)}{det.hasJudges ? ' · כולל ציוני שופטים' : ''}</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
-              {det.rows.map((r, i) => (
-                <div key={r.num} style={{ display: 'grid', gridTemplateColumns: '170px 1fr 120px', gap: 10, alignItems: 'center' }}>
-                  <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{i === 0 && r.votes ? '👑 ' : ''}{r.num}. {r.name}</div>
-                  <div style={{ height: 14, background: 'rgba(255,255,255,.06)', borderRadius: 8, overflow: 'hidden' }}>
-                    <div style={{ width: `${det.rows[0]?.votes ? (r.votes / det.rows[0].votes) * 100 : 0}%`, height: '100%', background: '#38bdf8', borderRadius: 8 }} /></div>
-                  <div style={{ textAlign: 'left' }}>{r.votes} ({r.pct}%)</div>
-                </div>))}
-            </div>
-            {det.hasJudges && (
-              <div style={{ overflowX: 'auto', marginBottom: 16 }}>
-                <table className="tbl"><thead><tr><th>מתמודד</th><th>ציון שופטים</th><th>נק' שופטים</th><th>נק' מאזינים</th><th>סה"כ</th></tr></thead>
-                  <tbody>{[...det.rows].sort((a, b) => b.final - a.final).map((r) => (
-                    <tr key={r.num}><td>{r.num}. {r.name}</td><td>{r.judge ?? '—'}</td><td>{r.judgePts}</td><td>{r.listenerPts}</td><td><b>{r.final}</b></td></tr>))}</tbody></table>
-              </div>)}
-            {det.timeline.length > 1 && <>
-              <p style={{ opacity: 0.7, marginBottom: 6 }}>קצב ההצבעה לפי שעה</p>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 90 }}>
-                {det.timeline.map((h) => {
-                  const m = Math.max(...det.timeline.map((x) => x.votes));
-                  return <div key={h.hour} title={`${fmt(h.hour)} · ${h.votes} קולות`} style={{ flex: 1, minWidth: 4, height: `${(h.votes / m) * 100}%`, background: '#a78bfa', borderRadius: '4px 4px 0 0' }} />;
-                })}
-              </div>
-            </>}
-          </>}
-        </div>)}
-    </div>
   );
 }

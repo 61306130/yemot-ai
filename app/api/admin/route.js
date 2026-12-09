@@ -251,10 +251,10 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'voting/rounds' && method === 'GET') return json({ rounds: await listRounds() });
     if (path === 'voting/round' && method === 'GET') return json(await roundDetails(new URL(request.url).searchParams.get('r')));
-    if (path === 'voting/live' && method === 'GET') return json(await liveSettings(false));
+    if (path === 'voting/live' && method === 'GET') return json(await liveSettings());
     if (path === 'voting/live' && method === 'POST') {
       const b = await body(request);
-      return json(await liveSettings(!!b.regen, b.mode));
+      return json(await liveSettings({ regen: !!b.regen, patch: b.patch || null }));
     }
     if (path === 'voting/judges' && method === 'POST') {
       // { scores: [{num, score}] } - score ריק = מחיקה
