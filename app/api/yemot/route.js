@@ -42,7 +42,7 @@ async function nameFlow(p, callId, phone) {
   const start = async (greeting) => reply(recordRead(await say(greeting, { cache: true }), nextRec));
 
   if (st.stage === 'name') {
-    if ((st.tries || 0) >= 4) { await saveState(key, { stage: 'done' }); return start(st.mid ? 'בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית' : 'בסדר, נמשיך בלי שם. שאל אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית'); }
+    if ((st.tries || 0) >= 4) { await saveState(key, { stage: 'done' }); return start(st.mid ? 'בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.' : 'בסדר, נמשיך בלי שם. שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.'); }
     let name = '';
     try {
       const audio = await downloadRecording(p[`nm${a}`], p.ApiExtension);
@@ -61,9 +61,9 @@ async function nameFlow(p, callId, phone) {
     const { setCallerName } = await import('../../../lib/names.js');
     await setCallerName(phone, st.name, st.mid ? 'self' : 'first').catch((e) => console.error('שמירת שם:', e));
     await saveState(key, { stage: 'done' });
-    if (st.mid) return start(`מעולה, מעכשיו אקרא לך ${st.name}. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית`);
+    if (st.mid) return start(`מעולה, מעכשיו אקרא לכם ${st.name}. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
     const news = await greetingNotices(phone).catch(() => '');
-    return start(`נעים מאוד, ${st.name}! מעכשיו אזכור אותך. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית`);
+    return start(`נעים מאוד, ${st.name}. מעכשיו אזכור אתכם. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
   }
   return askName('בסדר, ננסה שוב. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
 }
@@ -222,9 +222,9 @@ async function handle(request, { mode = '' } = {}) {
   // שלוחת "חיפוש בגוגל": אותו בוט, אבל כל שאלה הולכת לחיפוש, עם הודעות משלה
   const SEARCH = mode === 'search';
   // אחרי תשובה שמסתיימת בשאלה ("לפרט עוד?") - הזמנה לענות, ולא "אפשר לשאול עוד שאלה" שלא קשור
-  const REPLY_Q = 'אפשר לענות אחרי הצליל, או לשאול משהו אחר. בסיום הקישו סולמית';
+  const REPLY_Q = 'אפשר לענות אחרי הצליל, או לשאול משהו אחר. בסיום הקישו סולמית.';
   const nextFor = (ans) => (/[?？]\s*["'״׳)]*\s*$/.test(String(ans || '').trim()) ? REPLY_Q : NEXT_Q);
-  const NEXT_Q = SEARCH ? 'לשאלה על מקום נוסף, אמרו אחרי הצליל, ובסיום הקישו סולמית' : 'אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית';
+  const NEXT_Q = SEARCH ? 'לשאלה על מקום נוסף, אמרו אחרי הצליל, ובסיום הקישו סולמית.' : 'אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.';
   const url = new URL(request.url);
   const p = Object.fromEntries(url.searchParams);
   if (request.method === 'POST') {
@@ -300,7 +300,7 @@ async function handle(request, { mode = '' } = {}) {
       return await nameFlow(p, callId, phone);
     } catch (e) {
       logError('ai-call', e);
-      return reply(recordRead(await say('שאל אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית', { cache: true }), 1));
+      return reply(recordRead(await say('שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.', { cache: true }), 1));
     }
   }
 
@@ -319,7 +319,7 @@ async function handle(request, { mode = '' } = {}) {
           await saveState(`name-${callId}`, { stage: 'name', tries: 1 });
           return reply(
             recordAs(
-              [await say('שלום וברוכים הבאים, כאן בוטי! לפני שמתחילים, בקצרה: בוטי הוא בינה מלאכותית, ויכול לטעות. בשאלות הלכה, רפואה וכסף, התייעצו עם רב או איש מקצוע. השיחות נשמרות, ותוכן לא ראוי נחסם. המשך השיחה הוא הסכמה לתנאים. ועכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
+              [await say('שלום וברוכים הבאים, כאן בוטי. לפני שמתחילים, בקצרה: בוטי הוא בינה מלאכותית, ויכול לטעות. בשאלות הלכה, רפואה וכסף, התייעצו עם רב או איש מקצוע. השיחות נשמרות, ותוכן לא ראוי נחסם. המשך השיחה הוא הסכמה לתנאים. ועכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
               'nm1'
             )
           );
@@ -327,10 +327,10 @@ async function handle(request, { mode = '' } = {}) {
         // פונים בשם הפרטי בלבד (המילה הראשונה של השם שנרשם)
         const first = String(caller.name || '').trim().split(/\s+/)[0] || '';
         if (previousMessages === 0 && first) {
-          greeting = `שלום ${first}! כאן בוטי. שאל אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית`;
+          greeting = `שלום ${first}, כאן בוטי. שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`;
         } else if (previousMessages > 0) {
           const name = first ? ` ${first}` : '';
-          greeting = `שלום${name}! במה אפשר לעזור היום? שאלו אחרי הצליל, ובסיום הקישו סולמית.`;
+          greeting = `שלום${name}, במה אפשר לעזור היום? שאלו אחרי הצליל, ובסיום הקישו סולמית.`;
         }
       } catch (e) {
         console.error('startCall:', e);
@@ -344,7 +344,7 @@ async function handle(request, { mode = '' } = {}) {
     if (!SEARCH && hasDb && !phone.startsWith('hidden')) {
       const news = await greetingNotices(phone).catch(() => '');
       if (news) {
-        const cut = greeting.indexOf('!');
+        const cut = greeting.search(/[!.?]/);
         greeting = cut > 0 && cut < 45 ? `${greeting.slice(0, cut + 1)} ${news} ${greeting.slice(cut + 1).trim()}` : `${news} ${greeting}`;
       }
     }
@@ -400,7 +400,7 @@ async function handle(request, { mode = '' } = {}) {
     const T_ai = Date.now();
     const deadline = Date.now() + 14000; // זמן כולל לתשובה (AI), כדי שימות לא תנתק עם "שגיאה בשרת API"
     if (!transcript) {
-      return reply(recordRead(await say('לא שמעתי אותך. נסה לדבר שוב אחרי הצליל, ובסיום הקש סולמית', { cache: true }), n + 1));
+      return reply(recordRead(await say('לא שמעתי. נסו לדבר שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true }), n + 1));
     }
     // המשתמש רוצה לשנות את השם שלו - מתחילים הקלטת שם (בלי AI)
     if (!SEARCH && hasDb && !phone.startsWith('hidden') && isNameChange(transcript)) {
@@ -413,7 +413,7 @@ async function handle(request, { mode = '' } = {}) {
     const st = await getSettings().catch(() => ({}));
     aiPrefs.vertex = st['bot.vertex'] !== false;
     // ניקוד מלא של ה-AI עצמו לכל התשובה (מנוע הקול קורא נכון רק עם ניקוד). מספרים נשארים בספרות
-    const isChirp = String(st['voice.name'] || '').includes('Chirp');
+    const isChirp = /Chirp|^gemini:/.test(String(st['voice.name'] || ''));
     const NIQQUD = isChirp
       // Chirp קורא נכון רק בלי ניקוד - במקום זה כתיב מלא, שמוריד דו-משמעות
       ? '\n- כתוב בלי ניקוד בכלל, אבל בכתיב מלא לפי כללי האקדמיה (עם ו׳ וי׳ שעוזרות לקרוא נכון), למשל: שאבדוק, אומר, צריכים, תוכנית, מילה, כיוון. הימנע ממילים שאפשר לקרוא ביותר מדרך אחת כשיש מילה ברורה יותר.'
@@ -489,8 +489,12 @@ async function handle(request, { mode = '' } = {}) {
       'הבן לפי ההקשר מה המתקשר התכוון לומר, וענה על זה. אל תזכיר שהיה תמלול או טעות, ואל תתקן את המתקשר. ' +
       'רק אם באמת אי אפשר להבין מה שאלו, בקש בקצרה שיחזרו על השאלה.';
     // תזכורות נקבעות רק במנגנון התזכורות (לפני ה-AI). אם הגיעה לכאן בקשת תזכורת - לא לטעון שנקבעה
+    // סגנון דיבור (לא הקראה) ופנייה בלשון רבים: מנוע הקול קורא "לך" ו"אותך" לפעמים בלשון נקבה
+    const SPEAK_RULE = '\nהתשובה שלך מושמעת בקול בטלפון, אז כתוב כמו שמדברים ולא כמו שכותבים: משפטים קצרים וטבעיים, עברית מדוברת ונעימה, בלי רשימות, סוגריים, כוכביות או כותרות. ' +
+      'סיים כל משפט בנקודה ולא בסימן קריאה. ' +
+      'פנה למתקשר בלשון רבים (אתם, לכם, אתכם, שלכם, תוכלו) או בשמו - לעולם לא במילים לך, אותך, שלך, ממך, עליך, בשבילך, כי בקול הן נשמעות כמו לשון נקבה.';
     const REM_RULE = '\nלעולם אל תאמר שקבעת תזכורת או צינתוק - אין לך יכולת כזו בתשובה. אם מבקשים תזכורת, אמור שאפשר לומר למשל: תזכיר לי בשעה חמש להתפלל.';
-    const BASE = SYSTEM_PROMPT + NIQQUD + STT_RULE + LANG_RULE + REM_RULE + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
+    const BASE = SYSTEM_PROMPT + NIQQUD + STT_RULE + LANG_RULE + REM_RULE + SPEAK_RULE + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '') +
       (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '');
     const searchOn = st['bot.search'] !== false;
@@ -573,7 +577,7 @@ async function handle(request, { mode = '' } = {}) {
       return reply(`id_list_message=${await say('יש כרגע עומס גדול על בוטי. נסו שוב בעוד כמה דקות. תודה על הסבלנות!', { cache: true })}&go_to_folder=/`);
     }
     logError('ai-call', err);
-    return reply(recordRead(await say('סליחה, הייתה תקלה. נסה לשאול שוב אחרי הצליל', { cache: true }), n + 1));
+    return reply(recordRead(await say('סליחה, הייתה תקלה. נסו לשאול שוב אחרי הצליל.', { cache: true }), n + 1));
   }
   };
 
@@ -601,7 +605,7 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
       try {
         text = await (await runQuestion()).text();
       } catch (e) {
-        text = recordRead(await say('סליחה, הייתה תקלה. נסה לשאול שוב אחרי הצליל', { cache: true }), 1);
+        text = recordRead(await say('סליחה, הייתה תקלה. נסו לשאול שוב אחרי הצליל.', { cache: true }), 1);
       }
       await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
     })();

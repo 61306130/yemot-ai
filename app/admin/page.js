@@ -1655,6 +1655,13 @@ function BotSettings({ api, notify }) {
   if (err) return <><Head title="הגדרות הבוט" /><div className="card glass"><Empty text={err} /></div></>;
   if (!s) return <><Head title="הגדרות הבוט" /><Loading /></>;
   const voices = [
+    ['gemini:Charon', '✨ Gemini צ׳רון — גבר, מדבר טבעי לפי הוראת סגנון (קרדיט)'],
+    ['gemini:Orus', '✨ Gemini אורוס — גבר (קרדיט)'],
+    ['gemini:Puck', '✨ Gemini פאק — גבר (קרדיט)'],
+    ['gemini:Fenrir', '✨ Gemini פנריר — גבר (קרדיט)'],
+    ['gemini:Algenib', '✨ Gemini אלגניב — גבר (קרדיט)'],
+    ['gemini:Iapetus', '✨ Gemini יאפטוס — גבר (קרדיט)'],
+    ['gemini:Kore', '✨ Gemini קורה — אישה (קרדיט)'],
     ['he-IL-Chirp3-HD-Charon', 'Chirp 3 HD צ׳רון — גבר (Google Cloud)'],
     ['he-IL-Chirp3-HD-Orus', 'Chirp 3 HD אורוס — גבר (Google Cloud)'],
     ['he-IL-Chirp3-HD-Puck', 'Chirp 3 HD פאק — גבר (Google Cloud)'],
@@ -1769,6 +1776,12 @@ function BotSettings({ api, notify }) {
             <input type="range" min="-20" max="50" step="5" value={Number(s['voice.rate']) || 0}
               onChange={(e) => up('voice.rate', Number(e.target.value))} style={{ width: '100%', accentColor: '#7c5cff' }} />
           </label>
+          {String(s['voice.name'] || '').startsWith('gemini:') && (
+            <label className="fld"><span className="lb">✨ סגנון הדיבור של Gemini <span className="mt">(הוראה בשפה רגילה — אנגלית עובדת הכי טוב)</span></span>
+              <textarea className="inp" rows={3} style={{ resize: 'vertical', direction: 'ltr', textAlign: 'left' }} value={s['voice.style'] || ''} onChange={(e) => up('voice.style', e.target.value)}
+                placeholder="Speak natural, conversational Israeli Hebrew, like a warm and friendly young man talking on the phone. Relaxed natural pace, as if speaking and not reading. End statements with a calm falling tone, never rising." />
+              <span className="mt" style={{ fontSize: 12 }}>ריק = ברירת המחדל (בחור חם ונעים בשיחת טלפון, טון יורד בסוף משפט). אחרי שינוי — שמרו ואז השמיעו.</span>
+            </label>)}
           <VoicePreview api={api} notify={notify} voice={s["voice.name"]} rate={Number(s['voice.rate']) || 0} />
         </div>
         </div>
@@ -1783,8 +1796,8 @@ function VoicePreview({ api, notify, voice, rate }) {
     setBusy(true);
     try {
       const r = await api('voice/preview', { method: 'POST', body: { text: t, voice, rate } });
-      new Audio('data:audio/mpeg;base64,' + r.audio).play().catch(() => {});
-      if (r.engine === 'fallback') notify('גוגל לא זמין כרגע — מושמע קול הגיבוי (אברי)', 'err');
+      new Audio(`data:audio/${String(r.audio).startsWith('UklGR') ? 'wav' : 'mpeg'};base64,` + r.audio).play().catch(() => {});
+      if (r.engine === 'fallback') notify(`הקול לא זמין — מושמע קול גיבוי${r.error ? ': ' + String(r.error).slice(0, 140) : ''}`, 'err');
     } catch (e) { notify(e.message, 'err'); }
     setBusy(false);
   };
