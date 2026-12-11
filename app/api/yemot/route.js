@@ -4,7 +4,7 @@ import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 // Gemini מבין את ההקלטה ועונה -> ימות מקריאה את התשובה -> חוזר חלילה.
 
 import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../lib/db.js';
-import { aiPrefs, transcribe, answer as aiAnswer, searchAnswer, moderate } from '../../../lib/ai.js';
+import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate } from '../../../lib/ai.js';
 import { say, callFileName, plainTts } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
 import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
@@ -222,9 +222,9 @@ async function handle(request, { mode = '' } = {}) {
   // שלוחת "חיפוש בגוגל": אותו בוט, אבל כל שאלה הולכת לחיפוש, עם הודעות משלה
   const SEARCH = mode === 'search';
   // אחרי תשובה שמסתיימת בשאלה ("לפרט עוד?") - הזמנה לענות, ולא "אפשר לשאול עוד שאלה" שלא קשור
-  const REPLY_Q = 'אפשר לענות אחרי הצליל, או לשאול משהו אחר. בסיום הקישו סולמית.';
+  let REPLY_Q = 'אפשר לענות אחרי הצליל, או לשאול משהו אחר. בסיום הקישו סולמית.';
   const nextFor = (ans) => (/[?？]\s*["'״׳)]*\s*$/.test(String(ans || '').trim()) ? REPLY_Q : NEXT_Q);
-  const NEXT_Q = SEARCH ? 'לשאלה על מקום נוסף, אמרו אחרי הצליל, ובסיום הקישו סולמית.' : 'אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.';
+  let NEXT_Q = SEARCH ? 'לשאלה על מקום נוסף, אמרו אחרי הצליל, ובסיום הקישו סולמית.' : 'אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.';
   const url = new URL(request.url);
   const p = Object.fromEntries(url.searchParams);
   if (request.method === 'POST') {
@@ -244,6 +244,18 @@ async function handle(request, { mode = '' } = {}) {
   const callId = p.ApiCallId || 'unknown';
   // מזהים את המתקשר לפי מספר הטלפון (מספר חסוי - בלי זיכרון בין שיחות)
   const phone = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : `hidden-${callId}`;
+
+  // שפת השיחה: עברית (ברירת מחדל) או אנגלית - לפי מה שהמתקשר ביקש. נשמר למתקשר גם לשיחות הבאות
+  const langKey = `lang:${phone}`;
+  const EN = !SEARCH && p.hangup !== 'yes' && hasDb && (await loadState(langKey).catch(() => null))?.v === 'en';
+  const cfgV = await getSettings().catch(() => ({}));
+  const enName = (String(cfgV['voice.name'] || '').match(/(?:Chirp3-HD-|^gemini:)(\w+)$/) || [])[1] || 'Charon';
+  const EN_VOICE = cfgV['voice.english'] || `en-US-Chirp3-HD-${enName}`;
+  const vo = EN ? { voice: EN_VOICE } : {};
+  if (EN) {
+    REPLY_Q = 'You can answer after the beep, or ask something else. Press pound when you are done.';
+    NEXT_Q = 'You can ask another question after the beep. Press pound when you are done.';
+  }
 
   // המתקשר ניתק
   if (p.hangup === 'yes') {
@@ -265,7 +277,7 @@ async function handle(request, { mode = '' } = {}) {
 
   // דילוג על התשובה בסולמית: התשובה הושמעה כ"הקשה" (skipRead). כשהיא נגמרת או שהקישו סולמית - ממשיכים לשאלה הבאה
   const skipKey = Object.keys(p).find((k) => k === `sk${n}q` || k === `sk${n}n`);
-  if (n > 0 && skipKey) return reply(recordRead(await say(skipKey.endsWith('q') ? REPLY_Q : NEXT_Q, { cache: true }), n + 1));
+  if (n > 0 && skipKey) return reply(recordRead(await say(skipKey.endsWith('q') ? REPLY_Q : NEXT_Q, { cache: true, ...vo }), n + 1));
 
   // שינוי שם באמצע שיחה: ממשיכים את התהליך כשימות מחזירה את ההקלטה/האישור שביקשנו
   if (n > 0 && hasDb && !phone.startsWith('hidden') && Object.keys(p).some((k) => /^(nm|nc)\d+$/.test(k))) {
@@ -348,6 +360,10 @@ async function handle(request, { mode = '' } = {}) {
         greeting = cut > 0 && cut < 45 ? `${greeting.slice(0, cut + 1)} ${news} ${greeting.slice(cut + 1).trim()}` : `${news} ${greeting}`;
       }
     }
+    if (EN) {
+      const nm = hasDb && !phone.startsWith('hidden') ? String((await sql`select name from callers where phone = ${phone}`.catch(() => []))[0]?.name || '').split(/\s+/)[0] : '';
+      return reply(recordRead(await say(`Hello${nm ? ' ' + nm : ''}, this is Boti. Ask me anything after the beep, and press pound when you are done. To switch back to Hebrew, just say: Hebrew please.`, { cache: true, ...vo }), 1));
+    }
     if (SEARCH) greeting = cfg['search.greeting'] || 'מידע על חנויות ועסקים. אמרו את שם המקום והעיר, ומה תרצו לדעת: שעות פתיחה, טלפון או כתובת. דברו אחרי הצליל, ובסיום הקישו סולמית.';
     return reply(recordRead(await say(greeting, { cache: true, rate: cfg['voice.answerRate'] ?? 8 }), 1));
   }
@@ -396,14 +412,31 @@ async function handle(request, { mode = '' } = {}) {
     const T_stt = Date.now();
     // הקשר לתמלול: מה הבוט אמר לפני רגע (עוזר להבין שאלת המשך)
     const lastBot = [...history].reverse().find((m) => m.role === 'model')?.text;
-    const { text: transcript, provider: sttBy } = await transcribe(audio, lastBot ? 'הבוט אמר לפני כן: ' + String(lastBot).slice(0, 300) : '');
+    const { text: transcript, provider: sttBy } = EN
+      ? await transcribeAny(audio, lastBot ? 'Previous bot reply: ' + String(lastBot).slice(0, 300) : '')
+      : await transcribe(audio, lastBot ? 'הבוט אמר לפני כן: ' + String(lastBot).slice(0, 300) : '');
     const T_ai = Date.now();
     const deadline = Date.now() + 14000; // זמן כולל לתשובה (AI), כדי שימות לא תנתק עם "שגיאה בשרת API"
     if (!transcript) {
-      return reply(recordRead(await say('לא שמעתי. נסו לדבר שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true }), n + 1));
+      return reply(recordRead(await say(EN ? 'I did not hear you. Please try again after the beep, and press pound when you are done.' : 'לא שמעתי. נסו לדבר שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
+    }
+    // מעבר שפה: "דבר איתי באנגלית" / "Hebrew please"
+    if (!SEARCH && hasDb) {
+      const t = String(transcript).trim();
+      const wantEn = !EN && (/(דבר|תדבר|לדבר|תענה|לענות|תעבור|לעבור|עבור|שנה|תשנה)\s+(איתי\s+|אליי\s+|לי\s+)?(ב|ל)(אנגלית|אינגליש)/.test(t) ||
+        /(speak|talk|answer|switch)\s+(to\s+|in\s+)?english|english,?\s+please|ספיק\s+אינגליש|אינגליש\s+פליז/i.test(t) || /^[\s.,!?]*(english|אינגליש|אנגליש|באנגלית)[\s.,!?]*$/i.test(t));
+      const wantHe = EN && (/(speak|talk|answer|switch)\s+(to\s+|in\s+)?hebrew|hebrew,?\s+please|(דבר|תדבר|לדבר|תעבור|לעבור)\s+(איתי\s+)?(ב|ל)עברית/i.test(t) || /^[\s.,!?]*(hebrew|ivrit|עברית|בעברית)[\s.,!?]*$/i.test(t));
+      if (wantEn || wantHe) {
+        await saveState(langKey, { v: wantEn ? 'en' : 'he' });
+        await saveTurn(callId, phone, transcript, wantEn ? 'מעבר לאנגלית' : 'מעבר לעברית').catch(() => {});
+        const msg = wantEn
+          ? await say('Sure! From now on I will speak English. Ask me anything after the beep, and press pound when you are done. To switch back, just say: Hebrew please.', { cache: true, voice: EN_VOICE })
+          : await say('בשמחה, חוזרים לעברית. שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.', { cache: true });
+        return reply(recordRead(msg, n + 1));
+      }
     }
     // המשתמש רוצה לשנות את השם שלו - מתחילים הקלטת שם (בלי AI)
-    if (!SEARCH && hasDb && !phone.startsWith('hidden') && isNameChange(transcript)) {
+    if (!SEARCH && !EN && hasDb && !phone.startsWith('hidden') && isNameChange(transcript)) {
       const a = Object.keys(p).filter((k) => /^nm\d+$/.test(k)).length;
       await saveState(`name-${callId}`, { stage: 'name', tries: 1, mid: true, n, expect: `nm${a + 1}` });
       await saveTurn(callId, phone, transcript, 'שינוי שם').catch(() => {});
@@ -482,7 +515,7 @@ async function handle(request, { mode = '' } = {}) {
     // בדיקה חכמה של השאלה - במקביל להכנת התשובה, כדי לא להאריך את ההמתנה
     const modQ = FLT.smart ? moderate(transcript).catch(() => ({ ok: null })) : null;
     // השאלה מגיעה מתמלול אוטומטי של שיחת טלפון: מילים שנשמעות דומות מתחלפות ("תפני ערים" = אופני הרים)
-    const LANG_RULE = '\nאם מבקשים ממך לדבר בשפה אחרת (צרפתית, אנגלית, יידיש וכו׳): זו לא בקשה אסורה. הסבר בנעימות שבטלפון אתה מדבר רק בעברית, כי הקול שלך עברי, ' +
+    const LANG_RULE = '\nאפשר לדבר איתך גם באנגלית: מי שרוצה, אומר "דבר איתי באנגלית". אם מבקשים שפה אחרת (צרפתית, יידיש וכו׳): זו לא בקשה אסורה. הסבר בנעימות שבטלפון אתה מדבר רק בעברית ובאנגלית, ' +
       'ושלתרגום יש את התרגומון החכם בתפריט הראשי (הקישו חמש). אפשר גם לתת מילה או משפט קצר בשפה אחרת אם מבקשים, כשאתה כותב אותו באותיות עבריות כמו שהוא נשמע.';
     const STT_RULE = '\n\nחשוב: השאלה של המתקשר הגיעה מתמלול אוטומטי של שיחת טלפון, ולפעמים יש בה מילים שתומללו לא נכון כי הן נשמעות דומות למילה אחרת. ' +
       'למשל "תפני ערים" הוא "אופני הרים", "גבעת זהב" הוא כנראה "גבעת זאב", "להניק את המספר" הוא "לתת לי את המספר", "קוביון גרית" הוא "קוביה הונגרית". ' +
@@ -494,9 +527,11 @@ async function handle(request, { mode = '' } = {}) {
       'סיים כל משפט בנקודה ולא בסימן קריאה. ' +
       'פנה למתקשר בלשון רבים (אתם, לכם, אתכם, שלכם, תוכלו) או בשמו - לעולם לא במילים לך, אותך, שלך, ממך, עליך, בשבילך, כי בקול הן נשמעות כמו לשון נקבה.';
     const REM_RULE = '\nלעולם אל תאמר שקבעת תזכורת או צינתוק - אין לך יכולת כזו בתשובה. אם מבקשים תזכורת, אמור שאפשר לומר למשל: תזכיר לי בשעה חמש להתפלל.';
-    const BASE = SYSTEM_PROMPT + NIQQUD + STT_RULE + LANG_RULE + REM_RULE + SPEAK_RULE + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
+    const EN_RULE = '\n\nIMPORTANT: This caller chose to talk in English. Answer ONLY in English - natural, warm, spoken conversational English, short sentences, no lists or symbols. Never answer in Hebrew. ' +
+      'The question came from automatic speech recognition of a phone call, so understand it by context.';
+    const BASE = SYSTEM_PROMPT + (EN ? '' : NIQQUD) + STT_RULE + (EN ? '' : LANG_RULE) + REM_RULE + (EN ? '' : SPEAK_RULE) + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '') +
-      (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '');
+      (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '') + (EN ? EN_RULE : '');
     const searchOn = st['bot.search'] !== false;
     const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));
     let { text: answer, provider: aiBy } = forceSearch
@@ -562,8 +597,8 @@ async function handle(request, { mode = '' } = {}) {
     const left = Math.max(1500, 20000 - (T_tts - T0));
     let late = false;
     const [answerMsg, nextMsg] = await Promise.all([
-      Promise.race([say(answer, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 }), new Promise((r) => setTimeout(() => { late = true; r(plainTts(answer)); }, left))]),
-      say(nextFor(answer), { cache: true }),
+      Promise.race([say(answer, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8, ...vo }), new Promise((r) => setTimeout(() => { late = true; r(plainTts(answer)); }, left))]),
+      say(nextFor(answer), { cache: true, ...vo }),
     ]);
     // מעקב: תשובה שלא הוקראה בקול הנבחר - כמה זמן לקח כל שלב
     if (late || String(answerMsg).startsWith('t-')) {
