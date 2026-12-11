@@ -5,7 +5,7 @@ import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 
 import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../lib/db.js';
 import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate } from '../../../lib/ai.js';
-import { say, callFileName, plainTts } from '../../../lib/voice.js';
+import { say, callFileName, plainTts, stripLangTags } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
 import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
@@ -516,7 +516,9 @@ async function handle(request, { mode = '' } = {}) {
     const modQ = FLT.smart ? moderate(transcript).catch(() => ({ ok: null })) : null;
     // השאלה מגיעה מתמלול אוטומטי של שיחת טלפון: מילים שנשמעות דומות מתחלפות ("תפני ערים" = אופני הרים)
     const LANG_RULE = '\nאפשר לדבר איתך גם באנגלית: מי שרוצה, אומר "דבר איתי באנגלית". אם מבקשים שפה אחרת (צרפתית, יידיש וכו׳): זו לא בקשה אסורה. הסבר בנעימות שבטלפון אתה מדבר רק בעברית ובאנגלית, ' +
-      'ושלתרגום יש את התרגומון החכם בתפריט הראשי (הקישו חמש). אפשר גם לתת מילה או משפט קצר בשפה אחרת אם מבקשים, כשאתה כותב אותו באותיות עבריות כמו שהוא נשמע.';
+      'ושלתרגום יש את התרגומון החכם בתפריט הראשי (הקישו חמש). אפשר גם לתת מילה או משפט קצר בשפה אחרת אם מבקשים, כשאתה כותב אותו באותיות עבריות כמו שהוא נשמע.' +
+      '\nמילה או משפט באנגלית באמצע תשובה בעברית (תרגום, שם באנגלית, ציטוט): כתוב אותם באותיות אנגליות בתוך <en></en>, ואז הם יוקראו במבטא אנגלי. למשל: שולחן באנגלית זה <en>table</en>. ' +
+      'השתמש בזה רק כשבאמת צריך לומר משהו באנגלית, ושאר התשובה בעברית.';
     const STT_RULE = '\n\nחשוב: השאלה של המתקשר הגיעה מתמלול אוטומטי של שיחת טלפון, ולפעמים יש בה מילים שתומללו לא נכון כי הן נשמעות דומות למילה אחרת. ' +
       'למשל "תפני ערים" הוא "אופני הרים", "גבעת זהב" הוא כנראה "גבעת זאב", "להניק את המספר" הוא "לתת לי את המספר", "קוביון גרית" הוא "קוביה הונגרית". ' +
       'הבן לפי ההקשר מה המתקשר התכוון לומר, וענה על זה. אל תזכיר שהיה תמלול או טעות, ואל תתקן את המתקשר. ' +
@@ -585,10 +587,11 @@ async function handle(request, { mode = '' } = {}) {
     console.log(`המתקשר אמר (${sttBy}):`, transcript, `| AI ענה (${aiBy}):`, answer);
 
     const mem = memory.get(callId) || [];
-    mem.push({ role: 'user', text: transcript }, { role: 'model', text: answer });
+    const answerPlain = stripLangTags(answer);
+    mem.push({ role: 'user', text: transcript }, { role: 'model', text: answerPlain });
     memory.set(callId, mem.slice(-20));
     if (hasDb) {
-      await saveTurn(callId, phone, transcript, answer).catch((e) => console.error('saveTurn:', e));
+      await saveTurn(callId, phone, transcript, answerPlain).catch((e) => console.error('saveTurn:', e));
     }
 
     // התשובה בקול טבעי (קובץ קבוע לכל שיחה), והשאלה הבאה מהמטמון
