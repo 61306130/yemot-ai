@@ -164,7 +164,7 @@ async function handle(request, ctx, internal = false) {
     if (path === 'users' && method === 'GET') {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');
-      if (phone) return json({ profile: await callerProfile(phone) });
+      if (phone) { const { nameHistory } = await import('../../../lib/names.js'); return json({ profile: { ...(await callerProfile(phone)), names: await nameHistory(phone).catch(() => []) } }); }
       const { callerCounts } = await import('../../../lib/admin.js');
       return json({ users: await searchCallers(u.searchParams.get('q') || '', 60, u.searchParams.get('f') || 'all', u.searchParams.get('s') || 'recent'), counts: await callerCounts() });
     }

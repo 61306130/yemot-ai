@@ -1498,6 +1498,19 @@ function BotUsers({ api, notify }) {
                 <div className="stat glass" style={{ padding: 14 }}><div className="v" style={{ fontSize: 15 }}>{timeAgo(c.last_call_at)}</div><div className="l">שיחה אחרונה</div></div>
               </div>
               <EntryLog entries={prof.entries || []} />
+              {(prof.names || []).length > 0 && (
+                <div style={{ marginTop: 14 }}>
+                  <h4 style={{ margin: '6px 0 8px' }}>📝 היסטוריית שמות <span className="mt">· {prof.names.length}</span></h4>
+                  <div style={{ position: 'relative', paddingInlineStart: 22 }}>
+                    <div style={{ position: 'absolute', insetInlineStart: 7, top: 6, bottom: 6, width: 2, background: 'var(--line)' }} />
+                    {prof.names.map((h, i) => (
+                      <div key={i} style={{ position: 'relative', marginBottom: 8, padding: '8px 12px', borderRadius: 12, background: 'var(--panel2)' }}>
+                        <span style={{ position: 'absolute', insetInlineStart: -19, top: 13, width: 10, height: 10, borderRadius: 9, background: i === 0 ? 'var(--a1)' : 'var(--muted)', boxShadow: '0 0 0 3px var(--bg)' }} />
+                        <b>{h.name || '(ללא שם)'}</b>{i === 0 && <span className="tag ok" style={{ marginInlineStart: 6 }}>נוכחי</span>}
+                        <div className="mt">{({ first: 'רישום ראשון', self: 'המשתמש שינה בשיחה', admin: 'מנהל באתר', phone_admin: 'מנהל בטלפון', before: 'השם הקודם' })[h.source] || h.source}{h.source !== 'before' ? ` · ${fmtT(h.at)}` : ''}</div>
+                      </div>))}
+                  </div>
+                </div>)}
               <div className="swrow">
                 <div className="tx"><b>מנהל</b><span>{c.is_admin ? 'מזוהה כמנהל לפי מספר הטלפון: בלי סינון, ויקבל יכולות ניהול בשיחה' : 'מתקשר רגיל'}</span></div>
                 <button className={`sw ${c.is_admin ? 'on' : ''}`} onClick={async () => {

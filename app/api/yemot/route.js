@@ -33,14 +33,16 @@ async function nameFlow(p, callId, phone) {
   const b = Object.keys(p).filter((k) => /^nc\d+$/.test(k)).length;
   const key = `name-${callId}`;
   const st = (await loadState(key)) || { stage: 'name', tries: 0 };
+  // mid = שינוי שם באמצע שיחה (המשתמש ביקש). בסוף חוזרים לשאלה הבאה (n+1) ולא להתחלה
+  const nextRec = st.mid ? (st.n || 0) + 1 : 1;
   const askName = async (text) => {
-    await saveState(key, { ...st, stage: 'name', tries: (st.tries || 0) + 1 });
+    await saveState(key, { ...st, stage: 'name', tries: (st.tries || 0) + 1, expect: `nm${a + 1}` });
     return reply(recordAs([await say(text, { cache: true })], `nm${a + 1}`));
   };
-  const start = async (greeting) => reply(recordRead(await say(greeting, { cache: true }), 1));
+  const start = async (greeting) => reply(recordRead(await say(greeting, { cache: true }), nextRec));
 
   if (st.stage === 'name') {
-    if ((st.tries || 0) >= 4) return start('בסדר, נמשיך בלי שם. שאל אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית');
+    if ((st.tries || 0) >= 4) { await saveState(key, { stage: 'done' }); return start(st.mid ? 'בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית' : 'בסדר, נמשיך בלי שם. שאל אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית'); }
     let name = '';
     try {
       const audio = await downloadRecording(p[`nm${a}`], p.ApiExtension);
@@ -50,19 +52,25 @@ async function nameFlow(p, callId, phone) {
     }
     if (!name) return askName('לא שמעתי. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
     if (name.split(' ').length < 2) return askName('אנחנו צריכים גם שם משפחה. אמרו את השם הפרטי ושם המשפחה ביחד, אחרי הצליל, ובסיום הקישו סולמית');
-    await saveState(key, { ...st, stage: 'confirm', name });
+    await saveState(key, { ...st, stage: 'confirm', name, expect: `nc${b + 1}` });
     return reply(tapRead([await say(`שמעתי: ${name}. אם זה נכון, הקישו 1. להקלטה מחדש, הקישו 2.`, { name: `nm-${callId}` })], `nc${b + 1}`, 10));
   }
   // אישור
   const v = String(p[`nc${b}`] || '');
   if (v === '1' && st.name) {
-    await sql`update callers set name = ${st.name} where phone = ${phone}`.catch((e) => console.error('שמירת שם:', e));
+    const { setCallerName } = await import('../../../lib/names.js');
+    await setCallerName(phone, st.name, st.mid ? 'self' : 'first').catch((e) => console.error('שמירת שם:', e));
     await saveState(key, { stage: 'done' });
+    if (st.mid) return start(`מעולה, מעכשיו אקרא לך ${st.name}. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית`);
     const news = await greetingNotices(phone).catch(() => '');
     return start(`נעים מאוד, ${st.name}! מעכשיו אזכור אותך. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית`);
   }
   return askName('בסדר, ננסה שוב. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
 }
+
+// בקשה לשנות את השם ("תשנה את השם שלי", "אני רוצה לעדכן את השם")
+const NAME_CHANGE = /(לשנות|לעדכן|לתקן|להחליף|שנה|תשנה|עדכן|תעדכן|תתקן|תחליף|שינוי|עדכון|החלפת)\s+(את\s+)?(ה)?שם(?!\s+של\s)(?=\s|$|[.,?!])|השם\s+שלי\s+(לא\s+נכון|שגוי|השתנה)|קוראים\s+לי\s+בעצם/;
+export const isNameChange = (t) => NAME_CHANGE.test(String(t || '')) && String(t).length < 90 && !/(^|\s)(איך|כיצד|האם)\s/.test(String(t)) && !/(בפייסבוק|בוואטסאפ|בטלפון|בקובץ|בוורד|במחשב|בגוגל|ברשות|בתעודת)/.test(String(t));
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -259,6 +267,15 @@ async function handle(request, { mode = '' } = {}) {
   const skipKey = Object.keys(p).find((k) => k === `sk${n}q` || k === `sk${n}n`);
   if (n > 0 && skipKey) return reply(recordRead(await say(skipKey.endsWith('q') ? REPLY_Q : NEXT_Q, { cache: true }), n + 1));
 
+  // שינוי שם באמצע שיחה: ממשיכים את התהליך כשימות מחזירה את ההקלטה/האישור שביקשנו
+  if (n > 0 && hasDb && !phone.startsWith('hidden') && Object.keys(p).some((k) => /^(nm|nc)\d+$/.test(k))) {
+    const nst = await loadState(`name-${callId}`).catch(() => null);
+    if (nst?.mid && nst.stage !== 'done' && nst.expect && p[nst.expect] !== undefined && !nst[`got_${nst.expect}`]) {
+      await saveState(`name-${callId}`, { ...nst, [`got_${nst.expect}`]: true });
+      try { return await nameFlow(p, callId, phone); } catch (e) { logError('ai-call', e); }
+    }
+  }
+
   // קוד גישה שהמנהל קבע למתקשר (או לכולם) - לפני כל דבר אחר
   if (n === 0 && hasDb && !SEARCH && !phone.startsWith('hidden')) {
     const gate = await codeGate(p, phone, say).catch((e) => { logError('notices', e); return null; });
@@ -384,6 +401,13 @@ async function handle(request, { mode = '' } = {}) {
     const deadline = Date.now() + 14000; // זמן כולל לתשובה (AI), כדי שימות לא תנתק עם "שגיאה בשרת API"
     if (!transcript) {
       return reply(recordRead(await say('לא שמעתי אותך. נסה לדבר שוב אחרי הצליל, ובסיום הקש סולמית', { cache: true }), n + 1));
+    }
+    // המשתמש רוצה לשנות את השם שלו - מתחילים הקלטת שם (בלי AI)
+    if (!SEARCH && hasDb && !phone.startsWith('hidden') && isNameChange(transcript)) {
+      const a = Object.keys(p).filter((k) => /^nm\d+$/.test(k)).length;
+      await saveState(`name-${callId}`, { stage: 'name', tries: 1, mid: true, n, expect: `nm${a + 1}` });
+      await saveTurn(callId, phone, transcript, 'שינוי שם').catch(() => {});
+      return reply(recordAs([await say('בשמחה! אמרו את השם הפרטי ושם המשפחה החדשים אחרי הצליל, ובסיום הקישו סולמית', { cache: true })], `nm${a + 1}`));
     }
     const convo = [...history, { role: 'user', text: transcript }];
     const st = await getSettings().catch(() => ({}));
