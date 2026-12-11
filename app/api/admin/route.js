@@ -183,6 +183,14 @@ async function handle(request, ctx, internal = false) {
     if (path === 'cleanup' && method === 'GET') return json({ last: (await getSettings())['cleanup.last'] || null });
     if (path === 'cleanup/run' && method === 'POST') return json({ report: await runCleanup() });
     if (path === 'errors' && method === 'GET') return json({ errors: await recentErrors() });
+    if (path === 'notices/update' && method === 'POST') { const N = await import('../../../lib/notices.js'); const b = await body(request); return json(await N.updateNotice(b.id, b)); }
+    if (path === 'notices') {
+      const N = await import('../../../lib/notices.js');
+      if (method === 'GET') return json({ notices: await N.listNotices() });
+      if (method === 'POST') return json({ notice: await N.addNotice(await body(request)) });
+
+      if (method === 'DELETE') return json(await N.deleteNotice(new URL(request.url).searchParams.get('id')));
+    }
     if (path === 'errors' && method === 'DELETE') {
       await clearErrors();
       return json({ ok: true });

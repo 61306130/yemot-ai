@@ -1263,8 +1263,120 @@ function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="vt-tabs">{[['users', 'משתמשים'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : <BotSettings {...props} />}
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['notices', '📣 הודעות והתערבויות'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'notices' ? <Notices {...props} /> : <BotSettings {...props} />}
+    </>
+  );
+}
+
+const NOTICE_KINDS = {
+  say: { ic: '📣', t: 'בוטי יגיד', d: 'הודעה שבוטי משמיע בתחילת השיחה הבאה', ph: 'למשל: שלום מאליהו הנביא זכור לטוב!' },
+  prompt: { ic: '🧠', t: 'הוראה לבוטי', d: 'משנה איך בוטי מתנהג ומה הוא עונה בשיחות', ph: 'למשל: תפנה אליו בתור "הרב", ותסיים כל תשובה בברכה' },
+  code: { ic: '🔒', t: 'קוד גישה', d: 'בוטי לא ידבר עם המתקשר עד שיקיש את הקוד', ph: 'מה לבקש (לא חובה). למשל: כדי להמשיך, הקישו את הקוד הסודי' },
+};
+function Notices({ api, notify }) {
+  const [d, reload, err] = useLoad(() => api('notices'), [api]);
+  const [f, setF] = useState({ kind: 'say', who: 'all', phone: '', text: '', code: '', once: true, hours: '', label: '' });
+  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState('active');
+  const up = (k, v) => setF((o) => ({ ...o, [k]: v }));
+  const add = async () => {
+    setBusy(true);
+    try {
+      await api('notices', { method: 'POST', body: { kind: f.kind, target: f.who === 'all' ? '*' : f.phone, text: f.text, code: f.code, once: f.once, hours: f.hours || null, label: f.label } });
+      notify('נשמר — יופעל בשיחה הבאה'); setF((o) => ({ ...o, text: '', code: '', label: '' })); reload();
+    } catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const act = async (id, patch, msg) => { try { await api('notices/update', { method: 'POST', body: { id, ...patch } }); notify(msg); reload(); } catch (e) { notify(e.message, 'err'); } };
+  const del = async (id) => { if (!confirm('למחוק לגמרי?')) return; try { await api(`notices?id=${id}`, { method: 'DELETE' }); notify('נמחק'); reload(); } catch (e) { notify(e.message, 'err'); } };
+  const all = d?.notices || [];
+  const list = all.filter((n) => (show === 'active' ? n.active && (!n.expires_at || new Date(n.expires_at) > Date.now()) : show === 'off' ? !n.active || (n.expires_at && new Date(n.expires_at) <= Date.now()) : true));
+  const K = NOTICE_KINDS[f.kind];
+  return (
+    <>
+      <Head title="הודעות והתערבויות" sub="מה בוטי יגיד, איך יתנהג ולמי — לכולם או למתקשר מסוים. אפשר גם מהניהול הטלפוני בדיבור" />
+      <div className="grid cols" style={{ marginBottom: 16, alignItems: 'start' }}>
+        <div className="card glass">
+          <div className="ch"><div><h3>✨ התערבות חדשה</h3><p>נכנסת לתוקף מהשיחה הבאה</p></div></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginBottom: 14 }}>
+            {Object.entries(NOTICE_KINDS).map(([k, v]) => (
+              <button key={k} onClick={() => up('kind', k)} style={{ textAlign: 'start', padding: 12, borderRadius: 14, cursor: 'pointer', border: f.kind === k ? '1.5px solid var(--a1)' : '1px solid var(--line)', background: f.kind === k ? 'color-mix(in srgb, var(--a1) 14%, transparent)' : 'var(--panel2)', color: 'var(--txt)' }}>
+                <div style={{ fontSize: 22 }}>{v.ic}</div><div style={{ fontWeight: 700, marginTop: 4 }}>{v.t}</div><div className="mt" style={{ fontSize: 11.5 }}>{v.d}</div>
+              </button>))}
+          </div>
+          <div className="vt-chips" style={{ marginBottom: 10 }}>
+            <button className={f.who === 'all' ? 'on' : ''} onClick={() => up('who', 'all')}>👥 כל המתקשרים</button>
+            <button className={f.who === 'one' ? 'on' : ''} onClick={() => up('who', 'one')}>👤 מתקשר מסוים</button>
+          </div>
+          {f.who === 'one' && <input className="inp" style={{ marginBottom: 10, direction: 'ltr', textAlign: 'right' }} value={f.phone} onChange={(e) => up('phone', e.target.value)} placeholder="מספר טלפון, למשל 0501234567" inputMode="tel" />}
+          {f.kind === 'code' && <input className="inp" style={{ marginBottom: 10, direction: 'ltr', textAlign: 'right', letterSpacing: 4, fontWeight: 700 }} value={f.code} onChange={(e) => up('code', e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="הקוד (2–8 ספרות)" inputMode="numeric" />}
+          <textarea className="inp" rows={3} style={{ marginBottom: 10, resize: 'vertical' }} value={f.text} onChange={(e) => up('text', e.target.value)} placeholder={K.ph} />
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+            {f.kind !== 'prompt' && (
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={f.once} onChange={(e) => up('once', e.target.checked)} />
+                {f.kind === 'say' ? 'פעם אחת לכל מתקשר' : 'אחרי קוד נכון — לא לבקש שוב'}
+              </label>)}
+            <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={f.hours} onChange={(e) => up('hours', e.target.value)}>
+              <option value="">בלי תפוגה</option><option value="1">לשעה</option><option value="6">ל-6 שעות</option><option value="24">ליום</option><option value="168">לשבוע</option><option value="720">לחודש</option>
+            </select>
+            <input className="inp" style={{ flex: 1, minWidth: 140, padding: '7px 10px', fontSize: 13 }} value={f.label} onChange={(e) => up('label', e.target.value)} placeholder="כותרת לעצמך (לא חובה)" />
+          </div>
+          <button className="btn" disabled={busy} onClick={add} style={{ width: '100%' }}>{busy ? <span className="spin" /> : `${K.ic} שמירה והפעלה`}</button>
+        </div>
+        <div className="card glass">
+          <div className="ch"><div><h3>💡 רעיונות</h3><p>לחיצה ממלאת את הטופס</p></div></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[
+              ['say', 'שלום מאליהו הנביא זכור לטוב! הוא ביקש למסור לך שהוא מחכה לך בסדר.', 'one'],
+              ['say', 'מזל טוב! היום יש לך יום הולדת, ובוטי מאחל לך שנה מלאה בברכה והצלחה!', 'one'],
+              ['say', 'הודעה חשובה לכל המאזינים: השבוע הקו יהיה בשיפוצים קלים, ותודה על הסבלנות.', 'all'],
+              ['prompt', 'דבר עם המתקשר הזה כמו שמדברים עם רב חשוב, ופנה אליו בתור "כבוד הרב".', 'one'],
+              ['prompt', 'בסוף כל תשובה, הזכר בקצרה שמחר יש הדלקת נרות חנוכה בבית הכנסת המרכזי.', 'all'],
+              ['code', 'כדי לדבר עם בוטי, הקישו את הקוד שקיבלתם מהמנהל.', 'one'],
+            ].map(([k, t, w], i) => (
+              <div key={i} onClick={() => setF((o) => ({ ...o, kind: k, text: t, who: w }))} style={{ cursor: 'pointer', padding: '10px 12px', borderRadius: 12, background: 'var(--panel2)', fontSize: 13, lineHeight: 1.5 }}>
+                <b>{NOTICE_KINDS[k].ic} {NOTICE_KINDS[k].t}{w === 'one' ? ' · למתקשר' : ' · לכולם'}</b><div className="mt">{t}</div>
+              </div>))}
+          </div>
+        </div>
+      </div>
+      <div className="card glass">
+        <div className="ch"><div><h3>הכל ({all.length})</h3><p>כמה שמעו · עצירה · שליחה מחדש</p></div>
+          <div className="vt-chips" style={{ margin: 0 }}>{[['active', 'פעילות'], ['off', 'כבויות'], ['all', 'הכל']].map(([k, l]) => <button key={k} className={show === k ? 'on' : ''} onClick={() => setShow(k)}>{l}</button>)}</div></div>
+        {err ? <Empty text={err} /> : !d ? <Loading /> : !list.length ? <Empty icon="📣" text="אין כאן כלום" /> : (
+          <div className="rows">
+            {list.map((n) => {
+              const k = NOTICE_KINDS[n.kind] || NOTICE_KINDS.say;
+              const expired = n.expires_at && new Date(n.expires_at) <= Date.now();
+              return (
+                <div key={n.id} className="row" style={{ alignItems: 'flex-start', opacity: n.active && !expired ? 1 : 0.55 }}>
+                  <div className="av" style={{ fontSize: 20 }}>{k.ic}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="nm" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {n.label || k.t}
+                      <span className="tag">{n.target === '*' ? 'כל המתקשרים' : `${n.target_name || ''} ${fmtPhone(n.target)}`.trim()}</span>
+                      {n.kind === 'code' && <span className="tag warn" style={{ letterSpacing: 2 }}>קוד {n.code}</span>}
+                      {!n.active ? <span className="tag bad">כבוי</span> : expired ? <span className="tag bad">פג תוקף</span> : <span className="tag ok">פעיל</span>}
+                    </div>
+                    {n.text && <div className="mt" style={{ color: 'var(--txt)', marginTop: 4, lineHeight: 1.55 }}>{n.text}</div>}
+                    <div className="mt" style={{ marginTop: 4 }}>
+                      {timeAgo(n.created_at)}{n.kind !== 'prompt' ? ` · ${n.kind === 'code' ? 'הקישו נכון' : 'שמעו'}: ${n.seen}` : ''}{n.once && n.kind !== 'prompt' ? ' · פעם אחת' : n.kind === 'say' ? ' · בכל שיחה' : ''}
+                      {n.expires_at && !expired ? ` · עד ${fmtT(n.expires_at)}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {n.kind === 'say' && n.once && n.seen > 0 && <button className="btn ghost sm" onClick={() => act(n.id, { resend: true, active: true }, 'יושמע שוב לכולם')}>שלח שוב</button>}
+                    <button className="btn ghost sm" onClick={() => act(n.id, { active: !n.active }, n.active ? 'הופסק' : 'הופעל')}>{n.active ? 'עצירה' : 'הפעלה'}</button>
+                    <button className="btn danger sm" onClick={() => del(n.id)}>מחיקה</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </>
   );
 }

@@ -9,6 +9,7 @@ import { say, callFileName, plainTts } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
 import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
+import { codeGate, greetingNotices, promptNotices } from '../../../lib/notices.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
@@ -57,7 +58,8 @@ async function nameFlow(p, callId, phone) {
   if (v === '1' && st.name) {
     await sql`update callers set name = ${st.name} where phone = ${phone}`.catch((e) => console.error('שמירת שם:', e));
     await saveState(key, { stage: 'done' });
-    return start(`נעים מאוד, ${st.name}! מעכשיו אזכור אותך. עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית`);
+    const news = await greetingNotices(phone).catch(() => '');
+    return start(`נעים מאוד, ${st.name}! מעכשיו אזכור אותך. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקש סולמית`);
   }
   return askName('בסדר, ננסה שוב. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
 }
@@ -163,6 +165,12 @@ function toYemotText(text) {
   return parts.map((p) => 't-' + p).join('.');
 }
 
+// התשובה של בוטי כ"הקשה": אפשר להקיש סולמית (או כל מקש) כדי לדלג עליה.
+// בסוף ההשמעה (או בדילוג) ימות חוזרת לשרת עם sk{n}, ואז מבקשים את השאלה הבאה
+function skipRead(msg, n, isQuestion) {
+  return tapRead([msg], `sk${n}${isQuestion ? 'q' : 'n'}`, 1);
+}
+
 // בקשת הקלטה מהמתקשר. msg = הודעה מוכנה לימות (f-... או t-...)
 function recordRead(msg, n) {
   const ops = [
@@ -247,6 +255,16 @@ async function handle(request, { mode = '' } = {}) {
     .sort((a, b) => a - b);
   const n = recs.length ? recs[recs.length - 1] : 0;
 
+  // דילוג על התשובה בסולמית: התשובה הושמעה כ"הקשה" (skipRead). כשהיא נגמרת או שהקישו סולמית - ממשיכים לשאלה הבאה
+  const skipKey = Object.keys(p).find((k) => k === `sk${n}q` || k === `sk${n}n`);
+  if (n > 0 && skipKey) return reply(recordRead(await say(skipKey.endsWith('q') ? REPLY_Q : NEXT_Q, { cache: true }), n + 1));
+
+  // קוד גישה שהמנהל קבע למתקשר (או לכולם) - לפני כל דבר אחר
+  if (n === 0 && hasDb && !SEARCH && !phone.startsWith('hidden')) {
+    const gate = await codeGate(p, phone, say).catch((e) => { logError('notices', e); return null; });
+    if (gate) return reply(gate);
+  }
+
   // חזרה מרישום לצינתוקים (שלוחת tzintuk) - ימות שולחת שוב את ההקלטות הישנות, אז לא מעבדים אותן שוב
   if (!SEARCH && hasDb) {
     const back = await reminderReturn({ callId, phone, n, sys }).catch(() => null);
@@ -304,6 +322,14 @@ async function handle(request, { mode = '' } = {}) {
     if (!SEARCH && hasDb && !phone.startsWith('hidden')) {
       const pre = await reminderGreeting(phone).catch(() => '');
       if (pre) greeting = `${pre} ${greeting}`;
+    }
+    // הודעות מהמנהל ו"מה חדש" - אחרי השלום, לפני ההזמנה לשאול
+    if (!SEARCH && hasDb && !phone.startsWith('hidden')) {
+      const news = await greetingNotices(phone).catch(() => '');
+      if (news) {
+        const cut = greeting.indexOf('!');
+        greeting = cut > 0 && cut < 45 ? `${greeting.slice(0, cut + 1)} ${news} ${greeting.slice(cut + 1).trim()}` : `${news} ${greeting}`;
+      }
     }
     if (SEARCH) greeting = cfg['search.greeting'] || 'מידע על חנויות ועסקים. אמרו את שם המקום והעיר, ומה תרצו לדעת: שעות פתיחה, טלפון או כתובת. דברו אחרי הצליל, ובסיום הקישו סולמית.';
     return reply(recordRead(await say(greeting, { cache: true, rate: cfg['voice.answerRate'] ?? 8 }), 1));
@@ -401,7 +427,8 @@ async function handle(request, { mode = '' } = {}) {
           say(adm.text, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8 }),
           say(nextFor(adm.text), { cache: true }),
         ]);
-        return reply(`id_list_message=${a1}&` + recordRead(nx, n + 1));
+        void nx;
+        return reply(skipRead(a1, n, nextFor(adm.text) === REPLY_Q));
       }
     }
     const FLT0 = filterSettings(st);
@@ -440,7 +467,8 @@ async function handle(request, { mode = '' } = {}) {
     // תזכורות נקבעות רק במנגנון התזכורות (לפני ה-AI). אם הגיעה לכאן בקשת תזכורת - לא לטעון שנקבעה
     const REM_RULE = '\nלעולם אל תאמר שקבעת תזכורת או צינתוק - אין לך יכולת כזו בתשובה. אם מבקשים תזכורת, אמור שאפשר לומר למשל: תזכיר לי בשעה חמש להתפלל.';
     const BASE = SYSTEM_PROMPT + NIQQUD + STT_RULE + LANG_RULE + REM_RULE + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
-      (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '');
+      (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '') +
+      (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '');
     const searchOn = st['bot.search'] !== false;
     const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));
     let { text: answer, provider: aiBy } = forceSearch
@@ -513,7 +541,8 @@ async function handle(request, { mode = '' } = {}) {
     if (late || String(answerMsg).startsWith('t-')) {
       logError('voice-late', `${late ? 'הקול לא היה מוכן בזמן' : 'הקול נכשל'} · הורדה ${T_stt - T0}ms · תמלול ${T_ai - T_stt}ms · AI (${aiBy}) ${T_tts - T_ai}ms · קול ${Date.now() - T_tts}ms · ${answer.length} תווים`);
     }
-    return reply(`id_list_message=${answerMsg}&` + recordRead(nextMsg, n + 1));
+    void nextMsg;
+    return reply(skipRead(answerMsg, n, nextFor(answer) === REPLY_Q));
   } catch (err) {
     if (err?.busy) {
       logError('ai-busy', err);
