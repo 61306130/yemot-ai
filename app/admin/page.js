@@ -1092,6 +1092,7 @@ function SystemsTab(props) {
 }
 
 const SVC_NAMES = { yemot: 'בוטי', news: 'חדשות', transit: 'תחבורה', search: 'חנויות ועסקים', translate: 'תרגומון', setup: 'פתיחת מערכת', menu: 'תפריט' };
+const SD_CSS = `.sd-t{width:100%;border-collapse:collapse;font-size:13px}.sd-t td,.sd-t th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}.sd-t th{font-size:11.5px;color:var(--muted);font-weight:600}.sd-t tr:last-child td{border-bottom:0}`;
 const SYS_SERVICES = [['yemot', 'בוטי', 1], ['news', 'מהדורת חדשות', 2], ['transit', 'בוט התחבורה', 3], ['search', 'חנויות ועסקים', 4], ['translate', 'התרגומון', 5]];
 const SYS_SORTS = {
   recent: ['שימוש אחרון', (a, b) => new Date(b.last_seen || 0) - new Date(a.last_seen || 0)],
@@ -1108,6 +1109,8 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
   const [live, setLive] = useState(null);
   const [note, setNote] = useState(x.note || '');
   const [msg, setMsg] = useState('');
+  const [lineMsg, setLineMsg] = useState('');
+  const [lineHours, setLineHours] = useState('');
   const off = new Set(x.services_off || []);
   const run = async (k, fn) => { setBusy(k + x.did); try { await fn(); } catch (e) { notify(e.message, 'err'); } setBusy(''); };
   const loadLive = () => run('live', async () => setLive(await api(`systems/live?did=${x.did}`)));
@@ -1122,6 +1125,7 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
   const KV = ({ k, v, c }) => <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '3px 0' }}><span className="mt">{k}</span><b style={{ color: c || 'var(--txt)', textAlign: 'left' }}>{v}</b></div>;
   return (
     <div style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 10 }}>
+      <style>{SD_CSS}</style>
       <div style={box}>
         <H>👤 בעל המערכת</H>
         <KV k="שם" v={x.owner_name || 'ללא שם'} />
@@ -1160,33 +1164,106 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
             </div>);
         })}
       </div>
-      <div style={box}>
-        <H>🩺 תקינות וכתובת</H>
-        <KV k="בדיקה אחרונה" v={<span style={{ color: hc }}>{hl}{x.health_at ? ` · ${timeAgo(x.health_at)}` : ''}</span>} />
-        <div className="mt" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>{x.health_detail || 'עוד לא נבדקה'}</div>
-        {x.last_error && <div className="mt" style={{ color: 'var(--bad)', fontSize: 12.5, marginBottom: 8 }}>שגיאה בהקמה/עדכון: {x.last_error}</div>}
-        <div className="mt" style={{ fontSize: 12, direction: 'ltr', textAlign: 'right', fontFamily: 'monospace', wordBreak: 'break-all' }}>{x.host || x.worker_url || 'כתובת משותפת'}</div>
-        <div className="mt" style={{ fontSize: 12.5, marginTop: 6 }}>סיסמה: <span style={{ fontFamily: 'monospace' }}>{pw ? x.password : '••••'}</span> <a style={{ cursor: 'pointer', color: 'var(--a2)' }} onClick={() => setPw(!pw)}>{pw ? 'הסתר' : 'הצג'}</a></div>
+      <div style={{ ...box, gridColumn: '1 / -1' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <H>🩺 תקינות</H>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span className="tag" style={{ color: hc, borderColor: hc }}>{hl}</span>
+            <span className="mt" style={{ fontSize: 12 }}>{x.health_at ? `נבדקה ${timeAgo(x.health_at)}` : 'עוד לא נבדקה'}</span>
+            <button className="btn ghost sm" onClick={() => check(x.did)} disabled={!!busy}>{busy === x.did ? <span className="spin" /> : 'בדיקה עכשיו'}</button>
+          </div>
+        </div>
+        {Array.isArray(x.health_checks) && x.health_checks.length ? (
+          <table className="sd-t"><tbody>
+            {x.health_checks.map((c, i) => (
+              <tr key={i}>
+                <td style={{ width: 26 }}>{c.state === 'ok' ? '✅' : c.state === 'warn' ? '⚠️' : '❌'}</td>
+                <td><b>{c.label}</b></td>
+                <td className="mt" style={{ color: c.state === 'bad' ? 'var(--bad)' : c.state === 'warn' ? 'var(--warn)' : undefined }}>{c.info}</td>
+              </tr>))}
+          </tbody></table>
+        ) : <div className="mt" style={{ fontSize: 13 }}>{x.health_at ? 'הבדיקה הקודמת נשמרה בפורמט ישן. לחצו "בדיקה עכשיו" לפירוט מלא.' : 'לחצו "בדיקה עכשיו" כדי לבדוק התחברות, תפריט וכל שלוחה בנפרד.'}</div>}
+        {x.last_error && <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: 'color-mix(in srgb, var(--bad) 12%, transparent)', fontSize: 13 }}><b>שגיאה בהקמה או בעדכון האחרון:</b> {x.last_error}</div>}
         {x.recentErrors?.length > 0 && (
-          <div style={{ marginTop: 8 }}>
-            {x.recentErrors.map((e, i) => (
-              <div key={i} className="mt" style={{ fontSize: 11, opacity: 0.85, wordBreak: 'break-word' }}>{timeAgo(e.created_at)} · [{e.source}] {String(e.message).split('\n')[0].slice(0, 140)}</div>))}
-          </div>)}
+          <>
+            <div style={{ fontWeight: 700, fontSize: 13, margin: '14px 0 6px' }}>שגיאות ב-7 ימים
+              <span className="mt" style={{ fontWeight: 400, marginInlineStart: 8 }}>{Object.entries(x.errorsBySource || {}).map(([k, v]) => `${SRC[k.split(':')[0]] || k} ${v}`).join(' · ')}</span>
+            </div>
+            <table className="sd-t"><tbody>
+              {x.recentErrors.map((e, i) => (
+                <tr key={i}>
+                  <td className="mt" style={{ whiteSpace: 'nowrap', width: 90 }}>{timeAgo(e.created_at)}</td>
+                  <td style={{ whiteSpace: 'nowrap', width: 110 }}><span className="tag">{SRC[e.source.split(':')[0]] || e.source}</span></td>
+                  <td className="mt" style={{ wordBreak: 'break-word' }}>{String(e.message).split('\n')[0].replace(/^Error:\s*/, '').slice(0, 200)}</td>
+                </tr>))}
+            </tbody></table>
+          </>)}
+      </div>
+      <div style={{ ...box, gridColumn: '1 / -1' }}>
+        <H>🔗 כתובת</H>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
+          <span className="tag">{{ domain: '🌐 קידומת על דומיין שלנו', worker: '☁️ כתובת Cloudflare נפרדת', shared: '🔁 כתובת משותפת (בלי קידומת)' }[x.address?.kind || 'shared']}</span>
+          {x.address?.domainOff && <span className="tag bad">הדומיין הזה כובה — צריך כתובת חדשה</span>}
+          <span className="mt" style={{ fontSize: 12 }}>עודכנה לאחרונה {timeAgo(x.updated_at)}</span>
+          <span className="mt" style={{ fontSize: 12 }}>· סיסמת ימות: <span style={{ fontFamily: 'monospace' }}>{pw ? x.password : '••••'}</span> <a style={{ cursor: 'pointer', color: 'var(--a2)' }} onClick={() => setPw(!pw)}>{pw ? 'הסתר' : 'הצג'}</a></span>
+        </div>
+        <table className="sd-t"><tbody>
+          {(x.address?.urls || []).map((u) => (
+            <tr key={u.ext}>
+              <td style={{ width: 150 }}><b>{u.ext} · {u.title}</b></td>
+              <td style={{ direction: 'ltr', textAlign: 'left', fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}>{u.url}</td>
+              <td style={{ width: 70 }}>{off.has(SYS_SERVICES[u.ext - 1]?.[0]) ? <span className="tag">כבוי</span> : <span className="tag" style={{ color: 'var(--ok)', borderColor: 'var(--ok)' }}>פעיל</span>}</td>
+            </tr>))}
+        </tbody></table>
+      </div>
+      <div style={{ ...box, gridColumn: '1 / -1' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <H>📡 נתונים חיים מימות המשיח</H>
+          <button className="btn ghost sm" disabled={!!busy} onClick={loadLive}>{busy === 'live' + x.did ? <span className="spin" /> : live ? 'רענון' : 'טעינה מהמערכת'}</button>
+        </div>
+        {!live ? <div className="mt" style={{ fontSize: 13 }}>טוען ישירות מהמערכת: פרטי החשבון, יחידות, שיחות עכשיו, וכל השלוחות — איזו שלוחה של בוטי ואיזו של הבעלים.</div>
+          : !live.ok ? <div style={{ color: 'var(--bad)', fontSize: 13 }}>❌ {live.error}</div> : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8, marginBottom: 12 }}>
+              {[['שם החשבון', live.account?.name], ['ארגון', live.account?.organization], ['איש קשר', live.account?.contact],
+                ['יחידות', live.account?.units != null ? Number(live.account.units).toLocaleString('he-IL') : null], ['תוקף היחידות', live.account?.unitsExpire],
+                ['שיחות עכשיו', live.callsNow], ['שלוחות', live.extensions?.length - 1]].filter(([, v]) => v != null && v !== '').map(([k, v]) => (
+                <div key={k} style={{ background: 'var(--panel)', borderRadius: 10, padding: '8px 10px' }}><div className="mt" style={{ fontSize: 11.5 }}>{k}</div><div style={{ fontWeight: 700, fontSize: 15 }}>{v}</div></div>))}
+            </div>
+            <table className="sd-t">
+              <thead><tr><th>שלוחה</th><th>כותרת</th><th>סוג</th><th>של מי</th><th>שירות</th></tr></thead>
+              <tbody>
+                {live.extensions.map((e) => (
+                  <tr key={e.name}>
+                    <td><b>{e.name === 'Star' ? 'כוכבית' : e.name}</b></td>
+                    <td>{e.title || <span className="mt">—</span>}</td>
+                    <td className="mt">{e.readable ? e.type : 'לא ניתן לקרוא'}</td>
+                    <td><span className="tag" style={e.owner === 'בוטי' ? { color: 'var(--ok)', borderColor: 'var(--ok)' } : e.owner === 'שרת אחר' ? { color: 'var(--warn)', borderColor: 'var(--warn)' } : {}}>{e.owner}</span></td>
+                    <td className="mt">{e.service || '—'}</td>
+                  </tr>))}
+              </tbody>
+            </table>
+            {live.files?.length > 0 && (
+              <div className="mt" style={{ fontSize: 12, marginTop: 10 }}>
+                קבצים בתיקייה הראשית: {live.files.map((f) => `${f.name}${f.size ? ` (${Math.round(f.size / 1024)}KB)` : ''}`).join(' · ')}
+              </div>)}
+            <div className="mt" style={{ fontSize: 11.5, marginTop: 6 }}>נטען {timeAgo(live.checkedAt)}</div>
+          </>)}
       </div>
       <div style={box}>
-        <H>📡 מידע חי מימות</H>
-        {!live ? (
-          <button className="btn ghost sm" disabled={!!busy} onClick={loadLive}>{busy === 'live' + x.did ? <span className="spin" /> : 'טעינת מידע מהמערכת'}</button>
-        ) : !live.ok ? <div className="mt" style={{ color: 'var(--bad)' }}>{live.error}</div> : (
-          <>
-            <KV k="שם במערכת ימות" v={live.name || '—'} />
-            <KV k="יחידות" v={live.units ?? '—'} />
-            {live.unitsExpire && <KV k="תוקף היחידות" v={live.unitsExpire} />}
-            <KV k="הודעת תפריט" v={live.menuFile || 'חסרה'} c={live.menuFile ? undefined : 'var(--bad)'} />
-            <KV k="שלוחות" v={live.extensions.join(' · ') || '—'} />
-            {live.extra.length > 0 && <div className="mt" style={{ fontSize: 12, marginTop: 4 }}>שלוחות שהבעלים הוסיף: {live.extra.join(', ')}</div>}
-            <a className="mt" style={{ cursor: 'pointer', color: 'var(--a2)', fontSize: 12 }} onClick={loadLive}>רענון</a>
-          </>)}
+        <H>📣 הודעה לכל המתקשרים בקו הזה</H>
+        <div className="mt" style={{ fontSize: 12, marginBottom: 8 }}>רק מי שמתקשר לבוטי דרך המערכת {x.did} ישמע אותה, פעם אחת, בתחילת השיחה. לא בשאר הקווים.</div>
+        <textarea className="inp" rows={2} style={{ resize: 'vertical', fontSize: 13 }} value={lineMsg} onChange={(e) => setLineMsg(e.target.value)} placeholder="למשל: ברוכים הבאים לקו של ישיבת..." />
+        <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }}>
+          <select className="inp" style={{ width: 'auto', padding: '6px 8px', fontSize: 12.5 }} value={lineHours} onChange={(e) => setLineHours(e.target.value)}>
+            <option value="">בלי תפוגה</option><option value="24">ליום</option><option value="168">לשבוע</option><option value="720">לחודש</option>
+          </select>
+          <button className="btn sm" disabled={!lineMsg.trim() || !!busy} onClick={() => run('line', async () => {
+            await api('notices', { method: 'POST', body: { kind: 'say', target: 'sys:' + x.did, text: lineMsg, once: true, hours: lineHours || null, label: `קו ${x.did}` } });
+            notify('נשמר — המתקשרים בקו הזה ישמעו את ההודעה בשיחה הבאה'); setLineMsg('');
+          })}>{busy === 'line' + x.did ? <span className="spin" /> : 'שמירה'}</button>
+        </div>
+        <div className="mt" style={{ fontSize: 11.5, marginTop: 6 }}>ניהול וביטול: בוט AI ← הודעות והתערבויות</div>
       </div>
       <div style={box}>
         <H>📝 הערה לעצמך</H>
@@ -1360,6 +1437,7 @@ const NOTICE_KINDS = {
 };
 function Notices({ api, notify }) {
   const [d, reload, err] = useLoad(() => api('notices'), [api]);
+  const [sysL] = useLoad(() => api('systems'), [api]);
   const [f, setF] = useState({ kind: 'say', who: 'all', phone: '', text: '', code: '', once: true, hours: '', label: '' });
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState('active');
@@ -1367,7 +1445,7 @@ function Notices({ api, notify }) {
   const add = async () => {
     setBusy(true);
     try {
-      await api('notices', { method: 'POST', body: { kind: f.kind, target: f.who === 'all' ? '*' : f.phone, text: f.text, code: f.code, once: f.once, hours: f.hours || null, label: f.label } });
+      await api('notices', { method: 'POST', body: { kind: f.kind, target: f.who === 'all' ? '*' : f.who === 'sys' ? 'sys:' + (f.sys || 'main') : f.phone, text: f.text, code: f.code, once: f.once, hours: f.hours || null, label: f.label } });
       notify('נשמר — יופעל בשיחה הבאה'); setF((o) => ({ ...o, text: '', code: '', label: '' })); reload();
     } catch (e) { notify(e.message, 'err'); }
     setBusy(false);
@@ -1392,7 +1470,16 @@ function Notices({ api, notify }) {
           <div className="vt-chips" style={{ marginBottom: 10 }}>
             <button className={f.who === 'all' ? 'on' : ''} onClick={() => up('who', 'all')}>👥 כל המתקשרים</button>
             <button className={f.who === 'one' ? 'on' : ''} onClick={() => up('who', 'one')}>👤 מתקשר מסוים</button>
+            <button className={f.who === 'sys' ? 'on' : ''} onClick={() => up('who', 'sys')}>📞 מתקשרים דרך קו מסוים</button>
           </div>
+          {f.who === 'sys' && (
+            <>
+              <select className="inp" style={{ marginBottom: 6 }} value={f.sys || 'main'} onChange={(e) => up('sys', e.target.value)}>
+                <option value="main">הקו הראשי של בוטי בלבד</option>
+                {(sysL?.systems || []).map((s) => <option key={s.did} value={s.did}>{s.did} · {s.owner_name || 'ללא שם'}</option>)}
+              </select>
+              <div className="mt" style={{ fontSize: 12, marginBottom: 10 }}>רק מי שמתקשר לבוטי דרך הקו הזה ישמע. לא בשאר הקווים, ולא בשירותים האחרים של הקו.</div>
+            </>)}
           {f.who === 'one' && <input className="inp" style={{ marginBottom: 10, direction: 'ltr', textAlign: 'right' }} value={f.phone} onChange={(e) => up('phone', e.target.value)} placeholder="מספר טלפון, למשל 0501234567" inputMode="tel" />}
           {f.kind === 'code' && <input className="inp" style={{ marginBottom: 10, direction: 'ltr', textAlign: 'right', letterSpacing: 4, fontWeight: 700 }} value={f.code} onChange={(e) => up('code', e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="הקוד (2–8 ספרות)" inputMode="numeric" />}
           <textarea className="inp" rows={3} style={{ marginBottom: 10, resize: 'vertical' }} value={f.text} onChange={(e) => up('text', e.target.value)} placeholder={K.ph} />
@@ -1440,7 +1527,7 @@ function Notices({ api, notify }) {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="nm" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       {n.label || k.t}
-                      <span className="tag">{n.target === '*' ? 'כל המתקשרים' : `${n.target_name || ''} ${fmtPhone(n.target)}`.trim()}</span>
+                      <span className="tag">{n.target === '*' ? 'כל המתקשרים' : n.target.startsWith('sys:') ? `📞 ${n.target_name || 'קו ' + n.target.slice(4)}${n.target === 'sys:main' ? '' : ' · ' + n.target.slice(4)}` : `${n.target_name || ''} ${fmtPhone(n.target)}`.trim()}</span>
                       {n.kind === 'code' && <span className="tag warn" style={{ letterSpacing: 2 }}>קוד {n.code}</span>}
                       {!n.active ? <span className="tag bad">כבוי</span> : expired ? <span className="tag bad">פג תוקף</span> : <span className="tag ok">פעיל</span>}
                     </div>
