@@ -578,7 +578,9 @@ async function handle(request, { mode = '' } = {}) {
     if (FLT.on && answer !== FLT.reply) {
       const badA = findBlocked(answer, FLT.words);
       if (badA) { logError('filter', `תשובה נחסמה במילה (${badA}) · ${phone} · ${transcript.slice(0, 120)}`); answer = FLT.reply; }
-      else if (FLT.smart) {
+      // הבדיקה החכמה רצה רק על השאלה (חוסך מחצית מהבקשות). התשובה נבדקת רק מול המילים החסומות.
+      // להחזרת הבדיקה גם על התשובה: הגדרה bot.filterAnswer = true
+      else if (FLT.smart && (await getSettings().catch(() => ({})))['bot.filterAnswer'] === true) {
         const a = await moderate(`שאלה: ${transcript}\nתשובה: ${answer}`).catch(() => ({ ok: null }));
         if (a.ok === false && !['unclear', 'media'].includes(a.cat)) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
       }
