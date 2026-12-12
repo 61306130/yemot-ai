@@ -10,6 +10,8 @@ import { getSettings, logError, loadState, saveState } from '../../../lib/store.
 import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
 import { codeGate, greetingNotices, promptNotices } from '../../../lib/notices.js';
+import { referralBonus, registerReferral, REF_BONUS } from '../../../lib/referrals.js';
+import { digitsRead } from '../../../lib/yemot.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
@@ -62,6 +64,10 @@ async function nameFlow(p, callId, phone) {
     await setCallerName(phone, st.name, st.mid ? 'self' : st.fix ? 'fix' : 'first').catch((e) => console.error('שמירת שם:', e));
     await saveState(key, { stage: 'done' });
     if (st.fix) return start(`תודה, ${st.name}. השם עודכן. עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
+    if (!st.mid && !st.fix && !phone.startsWith('hidden')) {
+      await saveState(key, { stage: 'done', name: st.name });
+      return reply(digitsRead([await say(`נעים מאוד, ${st.name}. מעכשיו אזכור אתכם. שאלה קטנה: מישהו המליץ לכם על בוטי? אם כן, הקישו את מספר הטלפון שלו ובסיום סולמית, ושניכם תקבלו מתנה: עוד ${REF_BONUS} שאלות ביום לשבוע הקרוב. אם לא, הקישו סולמית.`, { cache: true })], 'rf1', { min: 1, max: 10, secWait: 15 }));
+    }
     if (st.mid) return start(`מעולה, מעכשיו אקרא לכם ${st.name}. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
     const news = await greetingNotices(phone).catch(() => '');
     return start(`נעים מאוד, ${st.name}. מעכשיו אזכור אתכם. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
@@ -316,7 +322,27 @@ async function handle(request, { mode = '' } = {}) {
   // תשובה להודעת המגבלה היומית: 1 = לפתיחת מערכת אישית (שלוחת הכוכבית), אחרת חזרה לתפריט
   if (p.lim !== undefined) {
     const folder = (await getSettings().catch(() => ({})))['bot.upgradeFolder'] || '/Star';
-    return reply(p.lim === '1' ? `go_to_folder=${folder}` : 'go_to_folder=/');
+    if (p.lim === '1') return reply(`go_to_folder=${folder}`);
+    if (p.lim === '2') {
+      const digits = phone.startsWith('hidden') ? '' : phone.split('').join(' ');
+      return reply(`id_list_message=${await say(`ככה זה עובד: ספרו לחבר על בוטי. בשיחה הראשונה שלו הוא יתבקש להקיש את מספר הטלפון של מי שהמליץ, ואז שניכם מקבלים עוד ${REF_BONUS} שאלות ביום לשבוע. כל חבר נוסף מוסיף עוד שבוע.${digits ? ` המספר שלכם הוא: ${digits}.` : ''} להתראות!`, { cache: true })}&go_to_folder=/`);
+    }
+    return reply('go_to_folder=/');
+  }
+
+  // תשובה לשאלה "מי המליץ לכם" (אחרי רישום השם בשיחה הראשונה)
+  if (n === 0 && hasDb && Object.keys(p).some((k) => /^rf\d+$/.test(k))) {
+    try {
+      const keys = Object.keys(p).filter((k) => /^rf\d+$/.test(k)).sort((a, b) => Number(a.slice(2)) - Number(b.slice(2)));
+      const val = String(p[keys[keys.length - 1]] || '').replace(/\D/g, '');
+      const news = await greetingNotices(phone).catch(() => '');
+      const go = async (pre) => reply(recordRead(await say(`${pre ? pre + ' ' : ''}${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`, { cache: true }), 1));
+      if (!val) return await go('בסדר.');
+      const r = await registerReferral(phone, val);
+      if (r.ok) return await go(`מעולה! אתם ו${r.refName ? r.refName : 'החבר שלכם'} קיבלתם עוד ${REF_BONUS} שאלות ביום לשבוע הקרוב.`);
+      if (r.error === 'already' || keys.length >= 2) return await go(r.error === 'already' ? '' : 'לא מצאתי את המספר הזה, נמשיך בלי.');
+      return reply(digitsRead([await say(r.error === 'self' ? 'זה המספר שלכם. הקישו את המספר של מי שהמליץ, או סולמית כדי לדלג.' : 'המספר הזה לא מוכר אצלנו. נסו שוב, או הקישו סולמית כדי לדלג.', { cache: true })], `rf${keys.length + 1}`, { min: 1, max: 10, secWait: 15 }));
+    } catch (e) { logError('ai-call', e); }
   }
 
   // רישום שם (שיחה ראשונה) - יש תשובות לשלב השם ועוד אין שאלות
@@ -397,16 +423,18 @@ async function handle(request, { mode = '' } = {}) {
     if ((baseLimit > 0 || personal > 0) && personal !== 0 && hasDb && !phone.startsWith('hidden') && !(await loadState(`q:${callId}:${n}`).catch(() => null))) {
       const owner = personal != null ? true : await isSystemOwner(phone);
       const ownerLimit = Number(cfgL['bot.dailyLimitOwner']) || 40;
-      const limit = personal != null ? personal : owner ? Math.max(baseLimit, ownerLimit) : baseLimit;
+      const limit = (personal != null ? personal : owner ? Math.max(baseLimit, ownerLimit) : baseLimit) + (await referralBonus(phone).catch(() => 0));
       const [{ n: today }] = await sql`select count(*)::int as n from messages
         where phone = ${phone} and role = 'user' and created_at > date_trunc('day', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem'`.catch(() => [{ n: 0 }]);
       if (today >= limit) {
         if (owner) {
-          return reply(`id_list_message=${await say(`הגעת למספר השאלות המקסימלי להיום, ${limit} שאלות. אפשר לחזור ולשאול מחר. להתראות!`, { cache: true })}&go_to_folder=/`);
+          return reply(tapRead([await say(
+            `הגעתם למספר השאלות המקסימלי להיום, ${limit} שאלות. רוצים עוד ${REF_BONUS} שאלות ביום? צרפו חבר לבוטי. לשמוע איך, הקישו 2. לחזרה לתפריט, הקישו 3 או המתינו.`, { cache: true })], 'lim', 8));
         }
         return reply(tapRead([await say(
-          `הגעתם למגבלה היומית של ${limit} שאלות. כדי להרחיב את המגבלה ל-${ownerLimit} שאלות ביום, אפשר לפתוח מערכת אישית בחינם. ` +
-          'לפתיחה וחיבור, הקישו 1. לחזרה לתפריט, הקישו 2 או המתינו.', { cache: true })], 'lim', 8));
+          `הגעתם למגבלה היומית של ${limit} שאלות. יש שתי דרכים לקבל עוד שאלות: ` +
+          `לפתוח מערכת אישית בחינם, ולקבל ${ownerLimit} שאלות ביום, או לצרף חבר לבוטי, ולקבל עוד ${REF_BONUS} שאלות ביום לשבוע. ` +
+          'לפתיחת מערכת אישית, הקישו 1. לשמוע איך מצרפים חבר, הקישו 2. לחזרה לתפריט, הקישו 3 או המתינו.', { cache: true })], 'lim', 8));
       }
     }
   } catch (e) {
