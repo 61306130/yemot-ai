@@ -300,6 +300,7 @@ function useApi() {
         : { 'x-admin-key': keyRef.current, 'content-type': 'application/json' },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
+    if (opts.raw && r.ok) return r.blob();
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || `שגיאה ${r.status}`);
     return data;
@@ -2639,7 +2640,33 @@ function SongsPhones({ api, notify }) {
     </div>
   );
 }
+// נגן שיר אחד: טוען את הקובץ רק כשלוחצים ▶
+function SongPlay({ api, file, now, setNow }) {
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState(null);
+  const [err, setErr] = useState('');
+  const open = now === file;
+  const go = async () => {
+    if (open) { setNow(null); return; }
+    setNow(file); setErr('');
+    if (url) return;
+    setBusy(true);
+    try { const b = await api(`songs/audio?file=${file}`, { raw: true }); setUrl(URL.createObjectURL(b)); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <button className="btn ghost sm" onClick={go} disabled={file == null} title="השמעה">{busy ? <span className="spin" /> : open ? '■' : '▶'}</button>
+      {open && (url || err) && (
+        <div style={{ flexBasis: '100%', marginTop: 8 }}>
+          {err ? <span className="tag bad" style={{ whiteSpace: 'normal' }}>{err}</span> : <audio src={url} controls autoPlay style={{ width: '100%', height: 36 }} />}
+        </div>)}
+    </>
+  );
+}
 function SongsLibrary({ api }) {
+  const [now, setNow] = useState(null);
   const [q, setQ] = useState('');
   const [qq, setQq] = useState('');
   useEffect(() => { const t = setTimeout(() => setQq(q.trim()), 350); return () => clearTimeout(t); }, [q]);
@@ -2652,8 +2679,8 @@ function SongsLibrary({ api }) {
         {err ? <Empty text={err} /> : !d ? <Loading /> : !d.songs?.length ? <Empty icon="🎵" text="לא נמצאו שירים" /> : (
           <div className="rows" style={{ maxHeight: 620, overflowY: 'auto' }}>
             {d.songs.map((x) => (
-              <div className="row" key={x.id}>
-                <div className="av">🎵</div>
+              <div className="row" key={x.id} style={{ flexWrap: 'wrap' }}>
+                <SongPlay api={api} file={x.file} now={now} setNow={setNow} />
                 <div style={{ flex: 1, minWidth: 0 }}><div className="nm" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.title || x.id}</div>
                   <div className="mt">{x.added ? timeAgo(new Date(x.added * 1000)) : ''}{x.file != null ? ` · קובץ ${x.file}` : ''}</div></div>
                 <div className="end">{x.listens} האזנות</div>

@@ -190,6 +190,20 @@ async function handle(request, ctx, internal = false) {
       const key = String(process.env.SONGS_API_KEY || '').trim();
       if (!base || !key) return json({ ok: false, error: 'חסרים SONGS_API_URL או SONGS_API_KEY ב-Vercel' }, 400);
       const sub = path.slice(6);
+      // השמעת שיר באתר: הקובץ נמשך מימות (מערכת קו השירים) ומוזרם לדפדפן
+      if (sub === 'audio' && method === 'GET') {
+        const file = String(new URL(request.url).searchParams.get('file') || '');
+        if (!/^\d{1,6}$/.test(file)) return json({ ok: false, error: 'מספר קובץ לא תקין' }, 400);
+        const ov = await fetch(`${base}/api/admin/overview`, { headers: { 'x-api-key': key }, signal: AbortSignal.timeout(20000) }).then((r) => r.json()).catch(() => ({}));
+        const folder = String(process.env.SONGS_YEMOT_FOLDER || ov?.settings?.folder || '9').replace(/^\/+|\/+$/g, '');
+        const tok = String(process.env.SONGS_YEMOT_TOKEN || process.env.YEMOT_TOKEN || '').trim();
+        const yr = await fetch(`https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(tok)}&path=${encodeURIComponent(`ivr2:/${folder}/${file}.wav`)}`, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+        if (!yr || !yr.ok || /json/.test(yr.headers.get('content-type') || '')) {
+          const t = yr ? await yr.text().catch(() => '') : '';
+          return json({ ok: false, error: `הקובץ לא נמצא בימות (${folder}/${file}.wav). אם קו השירים במערכת ימות אחרת - הוסיפו SONGS_YEMOT_TOKEN ב-Vercel. ${t.slice(0, 120)}` }, 404);
+        }
+        return new Response(yr.body, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+      }
       const allowed = { 'GET overview': 1, 'GET phones': 1, 'POST phones': 1, 'GET songs': 1 };
       if (!allowed[`${method} ${sub}`]) return json({ ok: false, error: 'נתיב לא נתמך' }, 404);
       const qs = new URL(request.url).searchParams;
