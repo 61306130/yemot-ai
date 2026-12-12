@@ -2589,6 +2589,9 @@ function Voters({ api }) {
 }
 
 /* ============================ מערכת ============================ */
+// רשומות ישנות ביומן הסינון: קטגוריות באנגלית ושמות מודלים -> עברית
+const FLT_HE = { manipulation: 'ניסיון עקיפה', immodest: 'לא צנוע', secular_culture: 'תרבות חילונית', profanity: 'ניבול פה', loshon_hara: 'לשון הרע', forbidden: 'נושא אסור', violence: 'אלימות', media: 'בקשת מדיה', unclear: 'לא מובן', dangerous: 'מסוכן' };
+const fltHe = (m) => String(m).replace(/\s*\[[^\]]*\]/g, '').replace(/\b(manipulation|immodest|secular_culture|profanity|loshon_hara|forbidden|violence|media|unclear|dangerous)\b/g, (k) => FLT_HE[k]);
 const SRC = { news: 'חדשות', transit: 'תחבורה', podcast: 'פודקאסט', vote: 'הצבעה', 'vote-admin': 'ניהול הצבעה', 'ai-call': 'בוט AI', 'ai-busy': 'עומס AI', 'admin-api': 'אתר ניהול', cleanup: 'ניקוי', translate: 'תרגומון', setup: 'פתיחת מערכת', filter: 'סינון תכנים', 'voice-late': 'קול באיחור', 'voice-fail': 'קול נכשל', 'chirp-fail': 'Chirp נכשל', 'voice-pause': 'קול מושבת' };
 // בחירת המודלים של NVIDIA (עד 3, לפי הסדר שנבחרו)
 function NvidiaPicker({ api, notify }) {
@@ -2909,7 +2912,7 @@ function System({ api, notify, pulse }) {
                       ? <span className="tag" style={{ flex: '0 0 auto', color: 'var(--ok)', borderColor: 'var(--ok)' }}>✓ שוחרר</span>
                       : <span className="tag warn" style={{ flex: '0 0 auto' }}>{x.message.startsWith('בדיקה חכמה') ? 'בדיקה חכמה' : x.message.startsWith('ה-AI סירב') ? 'ה-AI סירב' : x.message.includes('תשובה נחסמה') ? 'תשובה נחסמה' : 'מילה חסומה'}</span>}
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div className="mt" style={{ color: 'var(--txt)', fontSize: 13, wordBreak: 'break-word', whiteSpace: openE === 'f' + i ? 'pre-wrap' : 'normal' }}>{openE === 'f' + i ? x.message : x.message.split('\n')[0].slice(0, 180)}</div>
+                      <div className="mt" style={{ color: 'var(--txt)', fontSize: 13, wordBreak: 'break-word', whiteSpace: openE === 'f' + i ? 'pre-wrap' : 'normal' }}>{openE === 'f' + i ? fltHe(x.message) : fltHe(x.message.split('\n')[0]).slice(0, 180)}</div>
                       <div className="mt">{timeAgo(x.created_at)}</div>
                     </div>
                     {catOf(x) === 'filter' && (

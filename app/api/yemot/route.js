@@ -7,7 +7,7 @@ import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../l
 import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate, confirmBlock, filterAllowList } from '../../../lib/ai.js';
 import { say, callFileName, plainTts, stripLangTags } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
-import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
+import { catHe, filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
 import { codeGate, greetingNotices, promptNotices } from '../../../lib/notices.js';
 import { referralBonus, registerReferral, REF_BONUS } from '../../../lib/referrals.js';
@@ -596,9 +596,9 @@ async function handle(request, { mode = '' } = {}) {
     if (modQ) {
       const q = await modQ;
       modOk = q.ok;
-      if (q.overturned) logError('filter-ok', `חסימה בוטלה בחוות דעת שנייה: ${q.overturned.cat} (${q.overturned.why}) [${q.overturned.by} ← ${q.by}] · ${phone} · ${transcript.slice(0, 200)}`);
+      if (q.overturned) logError('filter-ok', `חסימה בוטלה בחוות דעת שנייה: ${catHe(q.overturned.cat)} (${q.overturned.why}) · ${phone} · ${transcript.slice(0, 200)}`);
       // "לא מובן" לא חוסמים: הבוט עצמו מבין לפי ההקשר, ומבקש לחזור רק אם באמת אי אפשר להבין
-      if (q.ok === false && q.cat !== 'unclear') return blockNow(`בדיקה חכמה: ${q.cat} (${q.why}) [${q.by}]`, q.cat);
+      if (q.ok === false && q.cat !== 'unclear') return blockNow(`בדיקה חכמה: ${catHe(q.cat)} (${q.why})`, q.cat);
     }
     // ה-AI ביקש חיפוש באינטרנט
     if (/^\W*SEARCH\W*$/i.test(answer.trim())) {
@@ -633,7 +633,7 @@ async function handle(request, { mode = '' } = {}) {
       // להחזרת הבדיקה גם על התשובה: הגדרה bot.filterAnswer = true
       else if (FLT.smart && (await getSettings().catch(() => ({})))['bot.filterAnswer'] === true) {
         const a = await moderate(`שאלה: ${transcript}\nתשובה: ${answer}`).catch(() => ({ ok: null }));
-        if (a.ok === false && !['unclear', 'media'].includes(a.cat)) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
+        if (a.ok === false && !['unclear', 'media'].includes(a.cat)) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${catHe(a.cat)} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
       }
     }
     // ה-AI סירב, אבל הבדיקה החכמה אישרה את השאלה: מנסים שוב פעם אחת, עם אישור מפורש שהשאלה מותרת
