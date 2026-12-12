@@ -188,8 +188,8 @@ async function handle(request, ctx, internal = false) {
       const rows = hasDb ? await sql`select distinct on (text) text, created_at from messages where role = 'user' and length(text) between 8 and 300
         and created_at > now() - interval '14 days' order by text, created_at desc` : [];
       const pick = rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 20).map((r) => r.text);
-      const { mistralOn } = await import('../../../lib/ai.js');
-      return json({ questions: pick, mistral: mistralOn });
+      const { mistralOn, githubOn } = await import('../../../lib/ai.js');
+      return json({ questions: pick, mistral: mistralOn || githubOn });
     }
     if (path === 'ai/compare' && method === 'POST') {
       const { q } = await body(request);
