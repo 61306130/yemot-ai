@@ -183,6 +183,20 @@ async function handle(request, ctx, internal = false) {
     if (path === 'cleanup' && method === 'GET') return json({ last: (await getSettings())['cleanup.last'] || null });
     if (path === 'cleanup/run' && method === 'POST') return json({ report: await runCleanup() });
     if (path === 'errors' && method === 'GET') return json({ errors: await recentErrors() });
+    if (path === 'ai/questions' && method === 'GET') {
+      const { hasDb, sql } = await import('../../../lib/db.js');
+      const rows = hasDb ? await sql`select distinct on (text) text, created_at from messages where role = 'user' and length(text) between 8 and 300
+        and created_at > now() - interval '14 days' order by text, created_at desc` : [];
+      const pick = rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 20).map((r) => r.text);
+      const { mistralOn } = await import('../../../lib/ai.js');
+      return json({ questions: pick, mistral: mistralOn });
+    }
+    if (path === 'ai/compare' && method === 'POST') {
+      const { q } = await body(request);
+      const { compareOne } = await import('../../../lib/ai.js');
+      const { SYSTEM_PROMPT } = await import('../../yemot/route.js');
+      return json(await compareOne(SYSTEM_PROMPT, String(q || '').slice(0, 400)));
+    }
     if (path === 'notices/update' && method === 'POST') { const N = await import('../../../lib/notices.js'); const b = await body(request); return json(await N.updateNotice(b.id, b)); }
     if (path === 'notices') {
       const N = await import('../../../lib/notices.js');

@@ -2517,6 +2517,50 @@ function Voters({ api }) {
 
 /* ============================ מערכת ============================ */
 const SRC = { news: 'חדשות', transit: 'תחבורה', podcast: 'פודקאסט', vote: 'הצבעה', 'vote-admin': 'ניהול הצבעה', 'ai-call': 'בוט AI', 'ai-busy': 'עומס AI', 'admin-api': 'אתר ניהול', cleanup: 'ניקוי', translate: 'תרגומון', setup: 'פתיחת מערכת', filter: 'סינון תכנים', 'voice-late': 'קול באיחור', 'voice-fail': 'קול נכשל', 'chirp-fail': 'Chirp נכשל', 'voice-pause': 'קול מושבת' };
+// השוואת מנועים: אותן שאלות אמיתיות מהקו, Gemini מול Mistral, זו לצד זו
+function AiCompare({ api, notify }) {
+  const [qs, setQs] = useState(null);
+  const [mistral, setMistral] = useState(false);
+  const [res, setRes] = useState({});
+  const [running, setRunning] = useState(false);
+  const [vote, setVote] = useState({});
+  const load = async () => { try { const r = await api('ai/questions'); setQs(r.questions); setMistral(r.mistral); } catch (e) { notify(e.message, 'err'); } };
+  useEffect(() => { load(); }, []);
+  const run = async () => {
+    setRunning(true); setRes({}); setVote({});
+    for (const q of qs || []) {
+      try { const r = await api('ai/compare', { method: 'POST', body: { q } }); setRes((o) => ({ ...o, [q]: r })); }
+      catch (e) { setRes((o) => ({ ...o, [q]: { gemini: { error: e.message }, mistral: { error: e.message } } })); }
+      await new Promise((r) => setTimeout(r, 1200)); // Mistral בחינם: בקשה בשנייה
+    }
+    setRunning(false);
+  };
+  const score = Object.values(vote).reduce((a, v) => ({ ...a, [v]: (a[v] || 0) + 1 }), {});
+  const Cell = ({ x }) => !x ? <span className="mt">…</span> : x.error ? <span className="tag bad" style={{ whiteSpace: 'normal' }}>{x.error}</span> : (
+    <div><div style={{ fontSize: 13.5, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{x.text}</div><div className="mt" style={{ marginTop: 4 }}>{(x.ms / 1000).toFixed(1)} שנ'</div></div>);
+  return (
+    <div className="card glass" style={{ marginBottom: 16 }}>
+      <div className="ch"><div><h3>⚖️ השוואת מנועים: Gemini מול Mistral</h3>
+        <p>{mistral ? `${qs?.length || 0} שאלות אמיתיות מהקו (14 ימים אחרונים). בחרו בכל שורה איזו תשובה טובה יותר` : 'Mistral עוד לא מחובר — הוסיפו MISTRAL_API_KEY ב-Vercel ועשו Redeploy'}</p></div>
+        <button className="btn sm" disabled={running || !qs?.length} onClick={run}>{running ? <span className="spin" /> : '▶ הרצה'}</button></div>
+      {Object.keys(vote).length > 0 && <div className="vt-chips" style={{ marginBottom: 10 }}><button className="on">Gemini {score.g || 0}</button><button className="on">Mistral {score.m || 0}</button><button>שוויון {score.t || 0}</button></div>}
+      {Object.keys(res).length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 700, overflowY: 'auto' }}>
+          {(qs || []).filter((q) => res[q]).map((q) => (
+            <div key={q} style={{ background: 'var(--panel2)', borderRadius: 14, padding: 12 }}>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>❓ {q}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                {[['g', 'Gemini', res[q].gemini], ['m', 'Mistral', res[q].mistral]].map(([k, l, x]) => (
+                  <div key={k} onClick={() => setVote((v) => ({ ...v, [q]: k }))} style={{ cursor: 'pointer', padding: 10, borderRadius: 12, border: vote[q] === k ? '1.5px solid var(--a1)' : '1px solid var(--line)' }}>
+                    <b>{l}</b>{vote[q] === k && ' ✓'}<div style={{ marginTop: 6 }}><Cell x={x} /></div></div>))}
+              </div>
+              <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setVote((v) => ({ ...v, [q]: 't' }))}>שתיהן דומות</button>
+            </div>))}
+        </div>)}
+    </div>
+  );
+}
+
 function System({ api, notify, pulse }) {
   const [e, reloadE, errE] = useLoad(() => api('errors'), [api]);
   const [u, reloadU] = useLoad(() => api('usage'), [api]);
@@ -2671,6 +2715,7 @@ function System({ api, notify, pulse }) {
           </div>
         </div>
       </div>
+      <AiCompare api={api} notify={notify} />
       {!isViewer() && <ViewLinks api={api} notify={notify} />}
       <div className="card glass" style={{ marginTop: 16 }}>
         <div className="ch"><div><h3>ניקוי אוטומטי</h3>

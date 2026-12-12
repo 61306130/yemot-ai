@@ -79,7 +79,7 @@ const HAS_AI = Boolean(process.env.GEMINI_API_KEY || process.env.GROQ_API_KEY);
 // טוקן לימות בפורמט: מספר_מערכת:סיסמה
 const YEMOT_TOKEN = process.env.YEMOT_TOKEN;
 
-const SYSTEM_PROMPT =
+export const SYSTEM_PROMPT =
   process.env.SYSTEM_PROMPT ||
   `אתה "בוטי", העוזר החכם של קו טלפון: ידען, חם ומדויק, שמדבר בעברית טבעית בשיחת טלפון.
 המטרה שלך: שהמתקשר ינתק עם תשובה שבאמת עזרה לו.
