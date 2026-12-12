@@ -189,7 +189,7 @@ async function handle(request, ctx, internal = false) {
         and created_at > now() - interval '14 days' order by text, created_at desc` : [];
       // בלי בקשות תזכורת: בשיחה אמיתית בוטי מטפל בהן בעצמו ולא שולח ל-AI
       const { TRIGGER } = await import('../../../lib/reminder-bot.js');
-      const pick = rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).filter((r) => !TRIGGER.test(r.text)).slice(0, 20).map((r) => r.text);
+      const pick = rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).filter((r) => !TRIGGER.test(r.text)).slice(0, 2).map((r) => r.text);
       const { mistralOn, githubOn } = await import('../../../lib/ai.js');
       return json({ questions: pick, mistral: mistralOn || githubOn });
     }
