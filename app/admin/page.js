@@ -1009,8 +1009,8 @@ function Calls({ api }) {
                   <div style={{ padding: '10px 14px 16px' }}>
                     {!msgs ? <Loading /> : !msgs.length ? <Empty text="אין תמלול" /> :
                       msgs.map((m, i) => (
-                        <div className={`bub ${m.role === 'user' ? 'u' : 'a'}`} key={i}>
-                          <div className="who">{m.role === 'user' ? 'מתקשר' : 'בוט'}</div>{m.has_audio && <RecPlay api={api} id={m.id} />}{m.text}
+                        <div className={`bub ${m.role === 'user' ? 'u' : 'a'}`} key={i} style={m.has_audio ? { minWidth: 'min(340px, 78%)' } : undefined}>
+                          <div className="who">{m.role === 'user' ? 'מתקשר' : 'בוט'}</div>{m.text}{m.has_audio && <RecPlay api={api} id={m.id} />}
                         </div>
                       ))}
                   </div>
@@ -1800,8 +1800,8 @@ function BotUsers({ api, notify }) {
                       <div style={{ padding: '10px 14px 16px' }}>
                         {!msgs ? <Loading /> : !msgs.length ? <Empty text="אין תמלול לשיחה הזו" /> :
                           msgs.map((m, i) => (
-                            <div className={`bub ${m.role === 'user' ? 'u' : 'a'}`} key={i}>
-                              <div className="who">{m.role === 'user' ? (c.name || 'מתקשר') : 'בוט'}</div>{m.has_audio && <RecPlay api={api} id={m.id} />}{m.text}
+                            <div className={`bub ${m.role === 'user' ? 'u' : 'a'}`} key={i} style={m.has_audio ? { minWidth: 'min(340px, 78%)' } : undefined}>
+                              <div className="who">{m.role === 'user' ? (c.name || 'מתקשר') : 'בוט'}</div>{m.text}{m.has_audio && <RecPlay api={api} id={m.id} />}
                             </div>
                           ))}
                       </div>
@@ -2911,9 +2911,55 @@ function SongsPhones({ api, notify }) {
   );
 }
 // נגן הקלטה של שאלה (באותו סגנון כמו השירים)
+// נגן להקלטת השאלה של המתקשר - בתוך הבועה, מתחת לטקסט
+const REC_CSS = `.recp{display:flex;align-items:center;gap:10px;margin-top:9px;padding:7px 10px 7px 12px;border-radius:12px;background:color-mix(in srgb,currentColor 9%,transparent);border:1px solid color-mix(in srgb,currentColor 14%,transparent);max-width:100%;box-sizing:border-box}
+.recp button{flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:0;cursor:pointer;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:12px;box-shadow:0 4px 14px color-mix(in srgb,var(--a1) 40%,transparent)}
+.bub.a .recp button{background:#fff;color:var(--a1)}
+.recp .bar{flex:1;min-width:60px;height:5px;border-radius:5px;background:color-mix(in srgb,currentColor 18%,transparent);position:relative;cursor:pointer;overflow:hidden}
+.recp .bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:5px;background:currentColor;opacity:.8}
+.recp .tm{flex:0 0 auto;font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums;min-width:74px;text-align:end}
+.recp .lb{flex:0 0 auto;font-size:11.5px;opacity:.75}`;
 function RecPlay({ api, id }) {
-  const [now, setNow] = useState(null);
-  return <span style={{ float: 'left', display: 'inline-flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}><SongPlay api={api} file={id} now={now} setNow={setNow} src={`users/audio?id=${id}`} /></span>;
+  const [state, setState] = useState('idle'); // idle / loading / playing / paused / error
+  const [err, setErr] = useState('');
+  const [t, setT] = useState({ cur: 0, dur: 0 });
+  const a = useRef(null);
+  useEffect(() => () => { if (a.current) { a.current.pause(); URL.revokeObjectURL(a.current.src); } }, []);
+  const fmt = (x) => (Number.isFinite(x) ? `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}` : '0:00');
+  const toggle = async () => {
+    if (a.current) { a.current.paused ? a.current.play() : a.current.pause(); return; }
+    setState('loading'); setErr('');
+    try {
+      const b = await api(`users/audio?id=${id}`, { raw: true });
+      const el = new Audio(URL.createObjectURL(b));
+      el.onplay = () => setState('playing'); el.onpause = () => setState('paused'); el.onended = () => { setState('paused'); el.currentTime = 0; };
+      el.ontimeupdate = () => setT({ cur: el.currentTime, dur: el.duration });
+      el.onloadedmetadata = () => setT({ cur: 0, dur: el.duration });
+      a.current = el; await el.play();
+    } catch (e) { setErr(e.message || 'ההקלטה לא נמצאה'); setState('error'); }
+  };
+  const seek = (e) => {
+    if (!a.current || !t.dur) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+    const frac = Math.min(1, Math.max(0, rtl ? (r.right - e.clientX) / r.width : (e.clientX - r.left) / r.width));
+    a.current.currentTime = frac * t.dur;
+  };
+  return (
+    <div className="recp" onClick={(e) => e.stopPropagation()}>
+      <style>{REC_CSS}</style>
+      <button onClick={toggle} title={state === 'playing' ? 'השהיה' : 'השמעת ההקלטה'} disabled={state === 'loading'}>
+        {state === 'loading' ? <span className="spin" style={{ width: 13, height: 13 }} /> : state === 'playing' ? '❚❚' : '▶'}
+      </button>
+      {state === 'error' ? <span className="lb" style={{ whiteSpace: 'normal' }}>⚠️ {err}</span> : state === 'idle' ? (
+        <span className="lb">🎙️ ההקלטה המקורית של השאלה</span>
+      ) : (
+        <>
+          <div className="bar" onClick={seek}><i style={{ width: `${t.dur ? (t.cur / t.dur) * 100 : 0}%` }} /></div>
+          <span className="tm">{fmt(t.cur)} / {fmt(t.dur)}</span>
+        </>)}
+    </div>
+  );
 }
 // נגן שיר אחד: טוען את הקובץ רק כשלוחצים ▶
 function SongPlay({ api, file, now, setNow, src }) {

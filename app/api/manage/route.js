@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const ASK_PHONE = 'ניהול משתמש. הקישו את מספר הטלפון, ובסיום הקישו סולמית.';
-const TOP = 'שלוחת הניהול. לניהול משתמש, הקישו 1. לניהול המערכות שחוברו, הקישו 2.';
+const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2.';
+const SAY_NAME = 'אמרו את השם של המשתמש, ובסיום הקישו סולמית.';
 const SYS_TOP = 'לשמיעת המערכות הפעילות ביותר, הקישו 1. למערכות עם תקלה, הקישו 2. לניהול מערכת מסוימת, הקישו 3. ' +
   'לבדיקת תקינות של כל המערכות, הקישו 4. לבקשה בדיבור על המערכות, הקישו 8. לניהול משתמש, הקישו 9.';
 const ASK_SYS = 'הקישו את מספר המערכת, או את מספר הטלפון של בעל המערכת, ובסיום הקישו סולמית.';
@@ -72,9 +73,44 @@ async function handle(request) {
     };
     if (!n || !st) return top();
 
+    const askName = async (pre = []) => {
+      await saveState(key, { stage: 'name' });
+      return reply(recordRead([...pre, await fixed(SAY_NAME)], next));
+    };
+    // ---------- חיפוש משתמש לפי שם ----------
+    if (st.stage === 'name') {
+      if (!input || input === 'None') return top();
+      const audio = await downloadRecording(input, p.ApiExtension);
+      const said = (await transcribe(audio)).text?.trim() || '';
+      if (!said) return askName([await fixed('לא שמעתי.')]);
+      const { findUsersByName } = await import('../../../lib/namesearch.js');
+      const found = await findUsersByName(said, 5);
+      if (!found.length) return askName([await dyn(`לא מצאתי משתמש בשם ${said}.`), await fixed('אפשר לנסות שוב.')]);
+      await saveState(key, { stage: 'namepick', found: found.map((u) => u.phone) });
+      const ago = (d) => {
+        if (!d) return 'אף פעם';
+        const days = Math.floor((Date.now() - new Date(d)) / 864e5);
+        return days <= 0 ? 'היום' : days === 1 ? 'אתמול' : days === 2 ? 'לפני יומיים' : `לפני ${days} ימים`;
+      };
+      const list = found.map((u, i) => `${i + 1}: ${u.name}${u.also ? `, שנקרא בעבר ${u.also}` : ''}. ${u.calls} שיחות, שיחה אחרונה ${ago(u.last)}, מספר שמסתיים ב ${spell(u.phone.slice(-4))}.`).join(' ');
+      const head = found.length === 1 ? 'מצאתי משתמש אחד.' : `מצאתי ${found.length} משתמשים עם שם דומה.`;
+      return reply(digitsRead([await dyn(`${head} ${list}`),
+        await fixed('הקישו את המספר של המשתמש שתרצו לנהל. לחיפוש שם אחר, הקישו 9. לחזרה, הקישו 0.')], next, { min: 1, max: 1, secWait: 20 }));
+    }
+    if (st.stage === 'namepick') {
+      if (input === '9') return askName();
+      const ph = (st.found || [])[Number(input) - 1];
+      if (!ph) return top();
+      const info = await userInfo(ph);
+      if (info.error) return top([await dyn(`${info.error}.`)]);
+      st = { phone: info.phone };
+      return menu([await dyn(summary(info, true))]);
+    }
+
     // ---------- תפריט פתיחה ----------
     if (st.stage === 'top') {
       if (input === '1') return askPhone();
+      if (input === '3') return askName();
       if (input === '2') {
         const { systemsMonitor } = await import('../../../lib/systems.js');
         const { totals: t } = await systemsMonitor();
