@@ -429,9 +429,15 @@ async function handle(request, { mode = '' } = {}) {
     if ((baseLimit > 0 || personal > 0) && personal !== 0 && hasDb && !phone.startsWith('hidden') && !(await loadState(`q:${callId}:${n}`).catch(() => null))) {
       const owner = personal != null ? true : await isSystemOwner(phone);
       const ownerLimit = Number(cfgL['bot.dailyLimitOwner']) || 40;
-      const limit = (personal != null ? personal : owner ? Math.max(baseLimit, ownerLimit) : baseLimit) + (await referralBonus(phone).catch(() => 0));
+      // שאלות נוספות שהמנהל נתן: לכל יום (נוסף למגבלה) וחבילה חד פעמית (נגמרת בשימוש)
+      const { bonusToday, usePool } = await import('../../../lib/grants.js');
+      const gb = await bonusToday(phone);
+      const dayLimit = (personal != null ? personal : owner ? Math.max(baseLimit, ownerLimit) : baseLimit) + (await referralBonus(phone).catch(() => 0)) + gb.daily;
+      const limit = dayLimit + gb.pool;
       const [{ n: today }] = await sql`select count(*)::int as n from messages
         where phone = ${phone} and role = 'user' and created_at > date_trunc('day', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem'`.catch(() => [{ n: 0 }]);
+      // מעבר למגבלה היומית - השאלה יורדת מהחבילה
+      if (today >= dayLimit && today < limit) await usePool(phone).catch(() => {});
       if (today >= limit) {
         if (owner) {
           return reply(tapRead([await say(

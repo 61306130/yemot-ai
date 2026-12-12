@@ -225,7 +225,14 @@ async function handle(request, ctx, internal = false) {
       if (phone) {
         const { nameHistory, nameBadOf } = await import('../../../lib/names.js');
         const prof = await callerProfile(phone);
-        return json({ profile: prof && { ...prof, caller: { ...prof.caller, name_bad: await nameBadOf(phone).catch(() => false) }, names: await nameHistory(phone).catch(() => []) } });
+        const { listGrants, bonusToday } = await import('../../../lib/grants.js');
+        const { referralStats } = await import('../../../lib/referrals.js');
+        const refs = await referralStats(phone).catch(() => null);
+        const invitedList = await sql`select r.new_phone as phone, coalesce(c.name, '') as name, r.at from referrals r left join callers c on c.phone = r.new_phone where r.ref_phone = ${phone} order by r.at desc limit 30`.catch(() => []);
+        const invitedByName = refs?.invitedBy ? (await sql`select name from callers where phone = ${refs.invitedBy}`.catch(() => []))[0]?.name || '' : '';
+        return json({ profile: prof && { ...prof, caller: { ...prof.caller, name_bad: await nameBadOf(phone).catch(() => false) }, names: await nameHistory(phone).catch(() => []),
+          grants: await listGrants(phone).catch(() => []), bonus: await bonusToday(phone).catch(() => ({ daily: 0, pool: 0 })),
+          referral: refs && { ...refs, invitedByName, invitedList } } });
       }
       const { callerCounts } = await import('../../../lib/admin.js');
       return json({ users: await searchCallers(u.searchParams.get('q') || '', 60, u.searchParams.get('f') || 'all', u.searchParams.get('s') || 'recent'), counts: await callerCounts() });
@@ -364,6 +371,49 @@ async function handle(request, ctx, internal = false) {
       const yr = await fetch(`https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(tok)}&path=${encodeURIComponent('ivr2:' + fpath)}`, { signal: AbortSignal.timeout(30000) }).catch(() => null);
       if (!yr || !yr.ok || /json/.test(yr.headers.get('content-type') || '')) return json({ ok: false, error: 'ההקלטה כבר לא נמצאת בימות' }, 404);
       return new Response(yr.body, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+    }
+    // שאלות נוספות זמניות למשתמש
+    if (path === 'users/grant' && method === 'POST') {
+      const { phone, kind, amount, days, note, tell } = await body(request);
+      const { grantQuestions, grantText } = await import('../../../lib/grants.js');
+      const g = await grantQuestions({ phone, kind, amount, days, note });
+      if (tell) {
+        const { addNotice } = await import('../../../lib/notices.js');
+        const t = kind === 'once' ? `קיבלתם מתנה: עוד ${g.amount} שאלות לבוטי, מעבר למגבלה היומית.`
+          : Number(days) === 1 ? `קיבלתם מתנה: עוד ${g.amount} שאלות לבוטי היום.` : `קיבלתם מתנה: עוד ${g.amount} שאלות לבוטי בכל יום, ב-${days} הימים הקרובים.`;
+        await addNotice({ kind: 'say', target: g.phone, text: t, once: true, hours: 24 * Math.max(1, Number(days) || 7), label: 'שאלות במתנה' }).catch(() => {});
+      }
+      return json({ ok: true, grant: g, text: grantText({ kind, amount: g.amount, days }) });
+    }
+    if (path === 'users/grant/cancel' && method === 'POST') {
+      const { id } = await body(request);
+      const { cancelGrant } = await import('../../../lib/grants.js');
+      await cancelGrant(id);
+      return json({ ok: true });
+    }
+    // חבר מביא חבר: סיכום, הממליצים המובילים, ההצטרפויות האחרונות, וגרף של 30 יום
+    if (path === 'referrals' && method === 'GET') {
+      const { REF_BONUS } = await import('../../../lib/referrals.js');
+      await sql`create table if not exists referrals (new_phone text primary key, ref_phone text not null, at timestamptz not null default now())`.catch(() => {});
+      await sql`create table if not exists ref_bonus (phone text primary key, until timestamptz not null)`.catch(() => {});
+      const [t] = await sql`select count(*)::int as total,
+          count(*) filter (where at >= (now() at time zone 'Asia/Jerusalem')::date at time zone 'Asia/Jerusalem')::int as today,
+          count(*) filter (where at > now() - interval '7 days')::int as week,
+          count(*) filter (where at > now() - interval '30 days')::int as month,
+          count(distinct ref_phone)::int as referrers from referrals`;
+      const [b] = await sql`select count(*)::int as n from ref_bonus where until > now()`;
+      const top = await sql`select r.ref_phone as phone, coalesce(c.name, '') as name, count(*)::int as n, max(r.at) as last,
+          (select until from ref_bonus b where b.phone = r.ref_phone) as bonus_until
+        from referrals r left join callers c on c.phone = r.ref_phone group by 1, 2 order by 3 desc, 4 desc limit 15`;
+      const recent = await sql`select r.new_phone, coalesce(cn.name, '') as new_name, r.ref_phone, coalesce(cr.name, '') as ref_name, r.at,
+          (select count(*)::int from messages m where m.phone = r.new_phone and m.role = 'user') as questions,
+          cn.last_call_at
+        from referrals r left join callers cn on cn.phone = r.new_phone left join callers cr on cr.phone = r.ref_phone order by r.at desc limit 40`;
+      const days = await sql`select to_char(at at time zone 'Asia/Jerusalem', 'YYYY-MM-DD') as day, count(*)::int as n from referrals
+        where at > now() - interval '30 days' group by 1 order by 1`;
+      // כמה מהמצטרפים המשיכו להתקשר (חזרו אחרי היום שבו הצטרפו)
+      const [act] = await sql`select count(*) filter (where c.last_call_at > r.at + interval '1 day')::int as returned from referrals r join callers c on c.phone = r.new_phone`;
+      return json({ totals: { ...t, activeBonuses: b.n, returned: act?.returned || 0, bonus: REF_BONUS }, top, recent, days });
     }
     if (path === 'users/name-bad' && method === 'POST') {
       const b = await body(request);

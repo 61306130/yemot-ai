@@ -1499,8 +1499,67 @@ function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="vt-tabs">{[['users', 'משתמשים'], ['notices', '📣 הודעות והתערבויות'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : sub === 'notices' ? <Notices {...props} /> : <BotSettings {...props} />}
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+    </>
+  );
+}
+
+function Referrals({ api }) {
+  const [d, reload, err] = useLoad(() => api('referrals'), [api]);
+  const t = d?.totals || {};
+  const days = (() => {
+    const out = [], lab = [];
+    for (let i = 29; i >= 0; i--) {
+      const x = new Date(Date.now() - i * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      out.push((d?.days || []).find((r) => r.day === x)?.n || 0); lab.push(x.slice(8, 10) + '/' + x.slice(5, 7));
+    }
+    return [out, lab];
+  })();
+  const max = Math.max(1, ...(d?.top || []).map((x) => x.n));
+  return (
+    <>
+      <Head title="חבר מביא חבר" sub={`מצטרף חדש מקיש בשיחה הראשונה את המספר של מי שהמליץ — ושניהם מקבלים עוד ${t.bonus ?? 10} שאלות ביום לשבוע`} right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
+      {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (
+        <>
+          <div className="kgrid">
+            {[['הצטרפו בהמלצה', t.total, 'var(--a1)', `${t.today || 0} היום`], ['7 ימים', t.week, 'var(--a2)', ''], ['30 ימים', t.month, 'var(--a3)', ''],
+              ['ממליצים שונים', t.referrers, 'var(--warn)', 'אנשים שצירפו לפחות חבר אחד'], ['חזרו להתקשר', t.returned, 'var(--ok)', t.total ? `${Math.round((t.returned / t.total) * 100)}% מהמצטרפים` : ''], ['בונוסים פעילים', t.activeBonuses, 'var(--a1)', 'מקבלים עכשיו שאלות נוספות']].map(([l, v, c, s], i) => (
+              <div className="kp glass" key={l} style={{ animationDelay: `${i * 50}ms` }}><div className="kh">{l}</div><div className="kv" style={{ color: c }}><CountUp v={v || 0} /></div>{s && <div className="kd">{s}</div>}</div>))}
+          </div>
+          <div className="card glass" style={{ marginBottom: 16 }}>
+            <div className="ch"><div><h3>הצטרפויות בהמלצה</h3><p>30 הימים האחרונים</p></div></div>
+            <MiniBars data={days[0]} labels={days[1]} every={5} />
+          </div>
+          <div className="grid cols" style={{ alignItems: 'start' }}>
+            <div className="card glass">
+              <div className="ch"><div><h3>🏆 הממליצים המובילים</h3><p>מי צירף הכי הרבה חברים</p></div></div>
+              {!d.top.length ? <Empty icon="🤝" text="עוד אין הצטרפויות בהמלצה" /> : d.top.map((x, i) => (
+                <div key={x.phone} style={{ marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, marginBottom: 4 }}>
+                    <b>{i === 0 ? '👑 ' : ''}{x.name || 'ללא שם'} <span className="mt" style={{ fontWeight: 400 }}>{fmtPhone(x.phone)}</span></b>
+                    <span className="mt">{x.n} חברים{x.bonus_until && new Date(x.bonus_until) > Date.now() ? ' · 🎁 בונוס פעיל' : ''}</span>
+                  </div>
+                  <div className="meter" style={{ marginTop: 0 }}><i style={{ width: `${(x.n / max) * 100}%` }} /></div>
+                </div>))}
+            </div>
+            <div className="card glass">
+              <div className="ch"><div><h3>הצטרפויות אחרונות</h3><p>מי הצטרף, בזכות מי, והאם המשיך להשתמש</p></div></div>
+              {!d.recent.length ? <Empty icon="🤝" text="עוד אין הצטרפויות" /> : (
+                <div className="rows" style={{ maxHeight: 520, overflowY: 'auto' }}>
+                  {d.recent.map((x) => (
+                    <div key={x.new_phone} className="row" style={{ alignItems: 'flex-start' }}>
+                      <div className="av">🤝</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="nm">{x.new_name || 'ללא שם'} <span className="mt" style={{ fontWeight: 400 }}>{fmtPhone(x.new_phone)}</span></div>
+                        <div className="mt">בזכות {x.ref_name || 'ללא שם'} ({fmtPhone(x.ref_phone)}) · שאל {x.questions} שאלות{x.last_call_at ? ` · שיחה אחרונה ${timeAgo(x.last_call_at)}` : ''}</div>
+                      </div>
+                      <div className="mt" style={{ whiteSpace: 'nowrap' }}>{timeAgo(x.at)}</div>
+                    </div>))}
+                </div>)}
+            </div>
+          </div>
+        </>)}
     </>
   );
 }
@@ -1648,6 +1707,85 @@ function MiniBars({ data, labels, every = 1 }) {
   );
 }
 
+// שאלות נוספות זמניות: להיום, לכל יום למשך כמה ימים, או חבילה חד פעמית
+const GRANT_PRESETS = [
+  ['+10 היום', 'daily', 10, 1], ['+20 היום', 'daily', 20, 1], ['+20 ליומיים', 'daily', 20, 2], ['+20 לשבוע', 'daily', 20, 7],
+  ['+50 לחודש', 'daily', 50, 30], ['חבילה של 20', 'once', 20, 0], ['חבילה של 50', 'once', 50, 0], ['חבילה של 100', 'once', 100, 0],
+];
+function GrantBox({ prof, phone, api, notify, reload }) {
+  const [f, setF] = useState({ kind: 'daily', amount: 20, days: 2, note: '' });
+  const [tell, setTell] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const grants = prof.grants || [];
+  const live = grants.filter((g) => g.live);
+  const give = async (kind, amount, days) => {
+    setBusy(true);
+    try { const r = await api('users/grant', { method: 'POST', body: { phone, kind, amount, days, note: f.note, tell } }); notify(`נוסף: ${r.text}${tell ? ' · המשתמש ישמע על זה בשיחה הבאה' : ''}`); reload(); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const cancel = async (id) => { if (!confirm('לבטל את התוספת הזו?')) return; try { await api('users/grant/cancel', { method: 'POST', body: { id } }); notify('בוטל'); reload(); } catch (e) { notify(e.message, 'err'); } };
+  const desc = (g) => g.kind === 'once' ? `חבילה: נוצלו ${g.used} מתוך ${g.amount}` : `עוד ${g.amount} בכל יום`;
+  const untilTxt = (g) => (g.until ? `עד ${new Date(new Date(g.until) - 1).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}` : 'בלי תפוגה');
+  return (
+    <div className="card glass" style={{ padding: 14, marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+        <div><h4 style={{ margin: 0 }}>🎁 שאלות נוספות זמניות</h4>
+          <div className="mt">לא משנה את המגבלה הקבועה{prof.bonus && (prof.bonus.daily || prof.bonus.pool) ? ` · עכשיו: ${prof.bonus.daily ? `+${prof.bonus.daily} היום` : ''}${prof.bonus.daily && prof.bonus.pool ? ' · ' : ''}${prof.bonus.pool ? `${prof.bonus.pool} בחבילה` : ''}` : ''}</div></div>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, cursor: 'pointer' }}><input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} /> בוטי יספר לו בשיחה הבאה</label>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {GRANT_PRESETS.map(([l, k, a, d]) => <button key={l} className="btn ghost sm" disabled={busy} onClick={() => give(k, a, d)}>{l}</button>)}
+        <button className={`btn sm ${custom ? '' : 'ghost'}`} onClick={() => setCustom(!custom)}>✏️ מותאם אישית</button>
+      </div>
+      {custom && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 10, padding: 10, borderRadius: 12, background: 'var(--panel2)' }}>
+          <select className="inp" style={{ width: 'auto' }} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+            <option value="daily">בכל יום</option><option value="once">חבילה חד פעמית</option>
+          </select>
+          <span className="mt">עוד</span>
+          <input className="inp" type="number" min="1" max="1000" style={{ width: 80 }} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+          <span className="mt">שאלות{f.kind === 'daily' ? ', למשך' : ', תפוגה אחרי'}</span>
+          <input className="inp" type="number" min={f.kind === 'daily' ? 1 : 0} max="365" style={{ width: 70 }} value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} />
+          <span className="mt">ימים{f.kind === 'once' ? ' (0 = בלי תפוגה)' : ''}</span>
+          <input className="inp" style={{ flex: 1, minWidth: 120 }} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="סיבה (לא חובה)" />
+          <button className="btn sm" disabled={busy} onClick={() => give(f.kind, f.amount, f.days)}>{busy ? <span className="spin" /> : 'הוספה'}</button>
+        </div>)}
+      {grants.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          {grants.slice(0, 8).map((g) => (
+            <div key={g.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0', borderTop: '1px solid var(--line)', fontSize: 13, opacity: g.live ? 1 : 0.5 }}>
+              <span className="tag" style={g.live ? { color: 'var(--ok)', borderColor: 'var(--ok)' } : {}}>{g.live ? 'פעיל' : !g.active ? 'בוטל' : g.kind === 'once' && g.used >= g.amount ? 'נוצל' : 'הסתיים'}</span>
+              <span style={{ flex: 1 }}>{desc(g)} · {untilTxt(g)}{g.note ? <span className="mt"> · {g.note}</span> : null}</span>
+              <span className="mt" style={{ fontSize: 11.5 }}>{timeAgo(g.created_at)}</span>
+              {g.live && <a style={{ cursor: 'pointer', color: 'var(--bad)', fontSize: 12 }} onClick={() => cancel(g.id)}>ביטול</a>}
+            </div>))}
+          {live.length === 0 && <div className="mt" style={{ fontSize: 12 }}>אין כרגע תוספת פעילה</div>}
+        </div>)}
+    </div>
+  );
+}
+function ReferralBox({ prof, onPick }) {
+  const r = prof.referral;
+  if (!r || (!r.invited && !r.invitedBy && !r.bonusUntil)) return null;
+  const bonusOn = r.bonusUntil && new Date(r.bonusUntil) > Date.now();
+  return (
+    <div className="card glass" style={{ padding: 14, marginBottom: 16 }}>
+      <h4 style={{ margin: '0 0 8px' }}>🤝 חבר מביא חבר</h4>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: r.invitedList?.length ? 10 : 0 }}>
+        <span className="tag">צירף {r.invited} חברים</span>
+        {r.invitedBy && <span className="tag" style={{ cursor: 'pointer' }} onClick={() => onPick(r.invitedBy)}>הצטרף בזכות {r.invitedByName || fmtPhone(r.invitedBy)}</span>}
+        {bonusOn ? <span className="tag" style={{ color: 'var(--ok)', borderColor: 'var(--ok)' }}>בונוס פעיל עד {new Date(r.bonusUntil).toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })}</span> : r.bonusUntil && <span className="tag" style={{ opacity: 0.6 }}>הבונוס הסתיים</span>}
+      </div>
+      {(r.invitedList || []).map((x) => (
+        <div key={x.phone} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '5px 0', borderTop: '1px solid var(--line)', fontSize: 13, cursor: 'pointer' }} onClick={() => onPick(x.phone)}>
+          <span>{x.name || 'ללא שם'} <span className="mt">{fmtPhone(x.phone)}</span></span><span className="mt">{timeAgo(x.at)}</span>
+        </div>))}
+    </div>
+  );
+}
+
 function LimitBox({ prof, onSave }) {
   const l = prof.limit || {};
   const [mode, setMode] = useState(l.custom == null ? 'default' : l.custom === 0 ? 'none' : 'custom');
@@ -1782,6 +1920,8 @@ function BotUsers({ api, notify }) {
                 try { await api('callers', { method: 'POST', body: { phone: sel, daily_limit: v } }); notify('המגבלה עודכנה'); pick(sel); }
                 catch (e) { notify(e.message, 'err'); }
               }} />
+              <GrantBox key={'g' + c.phone} prof={prof} phone={c.phone} api={api} notify={notify} reload={() => pick(sel)} />
+              <ReferralBox prof={prof} onPick={(ph) => pick(ph)} />
               <h4 style={{ margin: '6px 0 4px' }}>באילו שעות הוא מתקשר {peak >= 0 && prof.byHour[peak] > 0 && <span className="mt">· הכי הרבה בשעה {peak}:00</span>}</h4>
               <MiniBars data={prof.byHour} labels={prof.byHour.map((_, i) => String(i))} every={3} />
               <h4 style={{ margin: '18px 0 4px' }}>באילו ימים</h4>

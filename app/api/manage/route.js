@@ -23,7 +23,7 @@ const SYS_MENU = 'לפרטים המלאים, הקישו 1. לבדיקת תקינ
 const SVC_ASK = 'בחרו שירות: לבוטי הקישו 1, לחדשות 2, לתחבורה 3, לחנויות ועסקים 4, לתרגומון 5.';
 const SVC_KEYS = { 1: 'yemot', 2: 'news', 3: 'transit', 4: 'search', 5: 'translate' };
 const MENU = 'לפרטים המלאים, הקישו 1. לשאלות האחרונות, הקישו 2. להשבתה או הפעלה, הקישו 3. לקביעת מכסה יומית, הקישו 4. ' +
-  'לאיפוס הפסילות של היום, הקישו 5. לפטור מסינון או החזרתו, הקישו 6. לבקשה בדיבור, הקישו 8. למספר אחר, הקישו 9. לתפריט הניהול הראשי, הקישו 0.';
+  'לאיפוס הפסילות של היום, הקישו 5. לפטור מסינון או החזרתו, הקישו 6. להוספת שאלות זמנית, הקישו 7. לבקשה בדיבור, הקישו 8. למספר אחר, הקישו 9. לתפריט הניהול הראשי, הקישו 0.';
 
 async function handle(request) {
   const p = await readParams(request);
@@ -227,6 +227,27 @@ async function handle(request) {
       }
       return back([await fixed('בוטל.')]);
     }
+    // ---------- שאלות נוספות זמניות ----------
+    if (st.stage === 'gkind') {
+      const kind = { 1: 'today', 2: 'daily', 3: 'once' }[input];
+      if (!kind) return menu();
+      await saveState(key, { ...st, stage: 'gamt', gkind: kind });
+      return reply(digitsRead([await fixed('כמה שאלות להוסיף? הקישו מספר, ובסיום סולמית.')], next, { min: 1, max: 4, secWait: 15 }));
+    }
+    if (st.stage === 'gamt') {
+      const amount = Number(input);
+      if (!(amount > 0)) return menu();
+      if (st.gkind === 'daily') {
+        await saveState(key, { ...st, stage: 'gdays', gamount: amount });
+        return reply(digitsRead([await fixed('לכמה ימים? הקישו מספר, ובסיום סולמית.')], next, { min: 1, max: 3, secWait: 15 }));
+      }
+      return confirm({ ...st, stage: 'menu' }, 'grant_questions', { phone, amount, kind: st.gkind === 'once' ? 'once' : 'daily', days: st.gkind === 'once' ? 0 : 1 });
+    }
+    if (st.stage === 'gdays') {
+      const days = Number(input);
+      if (!(days > 0)) return menu();
+      return confirm({ ...st, stage: 'menu' }, 'grant_questions', { phone, amount: st.gamount, kind: 'daily', days });
+    }
     // ---------- מכסה ----------
     if (st.stage === 'limit') {
       if (!input || input === 'None') return menu();
@@ -263,6 +284,9 @@ async function handle(request) {
         return reply(digitsRead([await fixed('הקישו את מספר השאלות ליום, ובסיום סולמית. לביטול מכסה אישית, הקישו אפס.')], next, { min: 1, max: 3 }));
       case '5': return confirm(st, 'reset_strikes', { phone });
       case '6': return confirm(st, 'set_no_filter', { phone, on: !info.no_filter });
+      case '7':
+        await saveState(key, { ...st, stage: 'gkind' });
+        return reply(digitsRead([await fixed('להוספת שאלות להיום בלבד, הקישו 1. לתוספת בכל יום למשך כמה ימים, הקישו 2. לחבילה חד פעמית שנגמרת בשימוש, הקישו 3.')], next, { min: 1, max: 1, secWait: 15 }));
       case '8':
         await saveState(key, { ...st, stage: 'voice' });
         return reply(recordRead([await fixed('אמרו מה לעשות או מה לבדוק על המשתמש הזה, ובסיום הקישו סולמית.')], next));
