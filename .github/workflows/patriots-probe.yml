@@ -1,0 +1,20 @@
+name: patriots-probe
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: episode page
+        required: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: pip install -q -U yt-dlp
+      - name: list formats
+        run: yt-dlp -v --no-warnings -F "${{ inputs.url }}" 2>&1 | tail -60 || true
+      - name: page sources
+        run: |
+          curl -sL -A "Mozilla/5.0" "${{ inputs.url }}" -o page.html; wc -c page.html
+          grep -oE '(https?:)?//[^"'"'"' <>]+\.(m3u8|mpd|mp4|mp3|livx[^"'"'"' <>]*)' page.html | sort -u | head -30
+          grep -oiE '(redge|player|embed|vod)[^"'"'"' <>]{0,120}' page.html | sort -u | head -40
