@@ -61,7 +61,7 @@ async function handle(request) {
   const sys = await resolveSystem(p, request).catch(() => ({}));
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
-  if (p.hangup === 'yes') return reply('', 'תרגומון');
+  if (p.hangup === 'yes') { (await import('../../../lib/entries.js')).liveEnd(p); return reply('', 'תרגומון'); }
   trackEntry(p, request, sys);
   if (await isBlocked(p.ApiPhone)) return reply(BLOCKED_REPLY);
   const callId = p.ApiCallId || 'x';

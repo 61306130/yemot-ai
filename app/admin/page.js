@@ -542,6 +542,8 @@ function Dash({ onLogout, readOnly = false }) {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [pal, setPal] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
+  useEffect(() => { const f = () => setLiveOpen(true); window.addEventListener('open-live', f); return () => window.removeEventListener('open-live', f); }, []);
   const [bell, setBell] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [pulseD, setPulseD] = useState(null);
@@ -573,6 +575,7 @@ function Dash({ onLogout, readOnly = false }) {
     <div className={`shell ${prefs.mini ? 'mini' : ''}`}>
       <style>{VOTE_CSS}</style>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      {liveOpen && <LiveNow api={api} onClose={() => setLiveOpen(false)} />}
       <aside className={`side glass ${open ? 'open' : ''}`}>
         <div className="brand">
           <div className="mark"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={I.phone} /></svg></div>
@@ -588,7 +591,7 @@ function Dash({ onLogout, readOnly = false }) {
               </button>)];
           })}
         </nav>
-        <div className="livebox" title="שיחות פעילות עכשיו">
+        <div className="livebox" title="לחצו לראות מי בקו עכשיו" style={{ cursor: 'pointer' }} onClick={() => setLiveOpen(true)}>
           <span className="live" style={{ padding: 0, border: 0, background: 'none' }}><span className="dot" style={{ background: live ? 'var(--ok)' : 'var(--muted2)', animation: live ? '' : 'none' }} /></span>
           <b>{live}</b><span className="t">בקו עכשיו · {pulseD?.kpi?.callsToday ?? '–'} שיחות היום</span>
         </div>
@@ -723,6 +726,78 @@ function useLoad(fn, deps = []) {
 }
 
 /* ============================ סקירה ============================ */
+// ---------- מי בקו עכשיו ----------
+const LIVE_SVC = { menu: ['🏠', 'בתפריט הראשי'], yemot: ['🤖', 'מדבר עם בוטי'], search: ['🏪', 'חנויות ועסקים'], news: ['📰', 'מאזין לחדשות'],
+  transit: ['🚌', 'בוט התחבורה'], translate: ['🌐', 'התרגומון'], setup: ['🛠️', 'פותח מערכת'], manage: ['🔐', 'שלוחת הניהול'], vote: ['🗳️', 'הצבעה'] };
+const dur = (from) => { const s = Math.max(0, Math.round((Date.now() - new Date(from)) / 1000)); return s < 60 ? `${s} שנ׳` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} דק׳`; };
+function LiveNow({ api, onClose }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [, tick] = useState(0);
+  useEffect(() => {
+    let stop = false;
+    const load = () => api('live-now').then((r) => !stop && (setD(r), setErr(''))).catch((e) => !stop && setErr(e.message));
+    load(); const a = setInterval(load, 5000); const b = setInterval(() => tick((x) => x + 1), 1000);
+    const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k);
+    return () => { stop = true; clearInterval(a); clearInterval(b); window.removeEventListener('keydown', k); };
+  }, [api]);
+  const calls = d?.calls || [];
+  const lineOf = (c) => (c.system_did ? `מערכת ${c.system_did}${c.system_owner ? ' · ' + c.system_owner : ''}` : 'הקו הראשי');
+  const byLine = {}; calls.forEach((c) => { const k = lineOf(c); byLine[k] = (byLine[k] || 0) + 1; });
+  const bySvc = {}; calls.forEach((c) => { bySvc[c.service] = (bySvc[c.service] || 0) + 1; });
+  const ours = new Set(calls.map((c) => c.phone).filter(Boolean));
+  const yOnly = (d?.yemot?.calls || []).filter((c) => !c.phone || !ours.has(c.phone.replace(/^972/, '0')));
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,.55)', backdropFilter: 'blur(4px)', display: 'grid', placeItems: 'center', padding: 16 }} onClick={onClose}>
+      <div className="card glass" style={{ width: 'min(900px,100%)', maxHeight: '88vh', overflowY: 'auto', margin: 0, animation: 'none', opacity: 1, transform: 'none', background: 'var(--panel)' }} onClick={(e) => e.stopPropagation()}>
+        <div className="ch">
+          <div><h3><span className="dot" style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 9, background: calls.length ? 'var(--ok)' : 'var(--muted2)', marginInlineEnd: 8 }} />מי בקו עכשיו</h3>
+            <p>מתעדכן כל 5 שניות{d ? ` · ${calls.length} שיחות פעילות` : ''}{d?.yemot ? ` · לפי ימות בקו הראשי: ${d.yemot.count}` : ''}</p></div>
+          <button className="btn ghost sm" onClick={onClose}>סגירה ✕</button>
+        </div>
+        {err ? <Empty text={err} /> : !d ? <Loading /> : (
+          <>
+            {calls.length > 0 && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+                {Object.entries(bySvc).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k} className="tag">{(LIVE_SVC[k] || ['•', k])[0]} {(LIVE_SVC[k] || ['', k])[1]} · {v}</span>)}
+                <span style={{ width: 10 }} />
+                {Object.entries(byLine).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k} className="tag" style={{ color: 'var(--a2)', borderColor: 'var(--a2)' }}>📞 {k} · {v}</span>)}
+              </div>)}
+            {!calls.length && !yOnly.length ? <Empty icon="🌙" text="אין כרגע אף אחד בקו" /> : (
+              <div className="rows">
+                {calls.map((c) => {
+                  const [ic, what] = LIVE_SVC[c.service] || ['•', c.service];
+                  return (
+                    <div key={c.call_id} className="row" style={{ alignItems: 'flex-start' }}>
+                      <div className="av" style={{ fontSize: 18 }}>{ic}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="nm">{c.name || (c.phone ? 'ללא שם' : 'מספר חסוי')} <span className="mt" style={{ fontWeight: 400 }}>{c.phone ? fmtPhone(c.phone) : ''}</span></div>
+                        <div className="mt"><b style={{ color: 'var(--txt)' }}>{what}</b>{c.step ? ` · ${c.step}` : ''} · {lineOf(c)}</div>
+                        {c.service === 'yemot' && c.last_q && <div className="mt" style={{ marginTop: 3, wordBreak: 'break-word' }}>❓ שאלה אחרונה: {String(c.last_q).slice(0, 160)}{c.questions > 1 ? ` (${c.questions} שאלות בשיחה)` : ''}</div>}
+                      </div>
+                      <div className="mt" style={{ textAlign: 'left', whiteSpace: 'nowrap', fontSize: 12 }}>
+                        <div>⏱ {dur(c.started_at)}</div>
+                        <div style={{ opacity: 0.75 }}>פעילות לפני {dur(c.last_at)}</div>
+                      </div>
+                    </div>);
+                })}
+                {yOnly.map((c, i) => (
+                  <div key={'y' + i} className="row">
+                    <div className="av" style={{ fontSize: 18 }}>🎧</div>
+                    <div style={{ flex: 1 }}>
+                      <div className="nm">{c.phone ? fmtPhone(c.phone.replace(/^972/, '0')) : 'מתקשר'}</div>
+                      <div className="mt">בקו הראשי{c.path ? ` · בשלוחה ${c.path.replace(/^ivr2:/, '') || 'הראשית'}` : ''} (שלוחה שלא עוברת דרך השרת שלנו, למשל פודקאסט)</div>
+                    </div>
+                    {c.seconds && <div className="mt" style={{ fontSize: 12 }}>⏱ {Math.floor(c.seconds / 60)}:{String(c.seconds % 60).padStart(2, '0')} דק׳</div>}
+                  </div>))}
+              </div>)}
+            <div className="mt" style={{ fontSize: 11.5, marginTop: 10 }}>שיחה נחשבת פעילה אם הייתה בה פעילות ב-6 הדקות האחרונות ועוד לא נותקה. ממערכות של משתמשים רואים רק את השירותים שעוברים דרכנו.</div>
+          </>)}
+      </div>
+    </div>
+  );
+}
+
 function Overview({ api, pulse: p, go }) {
   if (!p) return <Loading />;
   if (!p.ok) return <div className="card glass"><Empty icon="🗄️" text="מסד הנתונים לא מחובר עדיין" /></div>;
@@ -737,7 +812,7 @@ function Overview({ api, pulse: p, go }) {
     ['שאלות לבוט היום', k.questionsToday, k.questionsYesterdaySame, I.bot, null],
     ['אנשים היום', k.peopleToday, null, I.users, sparkP, `${k.peopleWeek} השבוע`],
     ['מתקשרים חדשים', k.newToday, null, I.bolt, null, `${k.newWeek} השבוע · ${k.callersTotal} סה"כ`],
-    ['בקו עכשיו', k.live, null, I.pulse, null, 'שיחות פעילות'],
+    ['בקו עכשיו', k.live, null, I.pulse, null, 'לחצו לראות מי ואיפה'],
     ['תקלות 24 שעות', k.errors24h, null, I.bell, null, `${k.blocked24h} חסימות סינון`],
   ];
   const svcTotal = p.services7.reduce((a, x) => a + x.n, 0) || 1;
@@ -756,7 +831,7 @@ function Overview({ api, pulse: p, go }) {
         {tiles.map(([l, v, prev, ic, sp, sub], i) => {
           const dlt = prev === null || prev === undefined ? null : v - prev;
           return (
-            <div className="kp glass" key={l} style={{ animationDelay: `${i * 50}ms` }}>
+            <div className="kp glass" key={l} style={{ animationDelay: `${i * 50}ms`, cursor: l === 'בקו עכשיו' ? 'pointer' : undefined }} onClick={l === 'בקו עכשיו' ? () => window.dispatchEvent(new Event('open-live')) : undefined}>
               <div className="t"><Icon d={ic} s={18} />{l}</div>
               <div className="v"><CountUp v={v} /></div>
               {dlt !== null ? <div className={`dl ${dlt > 0 ? 'up' : dlt < 0 ? 'dn' : 'eq'}`}>{dlt > 0 ? '▲' : dlt < 0 ? '▼' : '•'} {Math.abs(dlt)} מול אתמול באותה שעה</div>

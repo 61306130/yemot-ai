@@ -20,7 +20,8 @@ const spell = (d) => String(d).split('').join(' ');
 
 async function handle(request) {
   const p = await readParams(request);
-  if (p.hangup === 'yes') return reply('');
+  if (p.hangup === 'yes') { (await import('../../../lib/entries.js')).liveEnd(p); return reply(''); }
+  (await import('../../../lib/entries.js')).touchLive(p, {}, 'setup');
   const callId = p.ApiCallId || 'x';
   const phone = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : '';
   const key = `setup-${callId}`;

@@ -96,6 +96,32 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'services') return json({ services: await (await import('../../../lib/entries.js')).serviceStats(Number(new URL(request.url).searchParams.get('days')) || 7) });
     if (path === 'overview') return json(await overview());
+    // מי בקו עכשיו: השיחות הפעילות אצלנו, ובנוסף השיחות בקו הראשי לפי ימות (גם בשלוחות שלא עוברות דרכנו, כמו הפודקאסט)
+    if (path === 'live-now' && method === 'GET') {
+      const { liveNow } = await import('../../../lib/entries.js');
+      const calls = await liveNow().catch(() => []);
+      let yemot = null;
+      if (process.env.YEMOT_TOKEN) {
+        try {
+          const r = await fetch('https://www.call2all.co.il/ym/api/GetIncomingCalls?' + new URLSearchParams({ token: process.env.YEMOT_TOKEN }), { signal: AbortSignal.timeout(6000) });
+          const d = await r.json();
+          if (d.responseStatus === 'OK') {
+            const list = Array.isArray(d.calls) ? d.calls : [];
+            const val = (c, ks) => { for (const k of ks) if (c?.[k] != null && c[k] !== '') return c[k]; return null; };
+            yemot = {
+              count: Number(d.callsCount ?? list.length) || 0,
+              calls: list.slice(0, 200).map((c) => ({
+                phone: String(val(c, ['callerIdNum', 'CallerIdNum', 'phone', 'callerId', 'ApiPhone', 'caller']) || ''),
+                path: String(val(c, ['path', 'folder', 'extension', 'ivrPath', 'currentPath', 'ext']) || ''),
+                seconds: Number(val(c, ['duration', 'callDuration', 'seconds', 'time'])) || null,
+                did: String(val(c, ['did', 'DID', 'dnis']) || ''),
+              })),
+            };
+          }
+        } catch {}
+      }
+      return json({ calls, yemot, at: new Date().toISOString() });
+    }
     if (path === 'pulse') { const { pulse } = await import('../../../lib/admin.js'); return json(await pulse()); }
     if (path === 'systems' && method === 'GET') return json({ systems: await listSystems() });
     if (path === 'systems/status' && method === 'POST') {

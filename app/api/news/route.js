@@ -39,6 +39,7 @@ async function handle(request) {
     } catch {}
   }
   if (p.hangup === 'yes') {
+    (await import('../../../lib/entries.js')).liveEnd(p);
     if (p.ApiCallId) bg(() => trackListen(p, null, 'end'));
     return reply('');
   }

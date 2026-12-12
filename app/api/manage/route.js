@@ -26,7 +26,7 @@ const MENU = 'לפרטים המלאים, הקישו 1. לשאלות האחרונ
 
 async function handle(request) {
   const p = await readParams(request);
-  if (p.hangup === 'yes') return reply('', 'ניהול');
+  if (p.hangup === 'yes') { (await import('../../../lib/entries.js')).liveEnd(p); return reply('', 'ניהול'); }
   trackEntry(p, request, {}, 'manage');
   const callId = p.ApiCallId || 'x';
   const me = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : '';

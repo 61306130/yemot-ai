@@ -14,7 +14,7 @@ const MENU_FILE = 'f-/M1000'; // קובץ הקול של התפריט הראשי
 
 async function handle(request) {
   const p = await readParams(request);
-  if (p.hangup === 'yes') return reply('', 'תפריט');
+  if (p.hangup === 'yes') { (await import('../../../lib/entries.js')).liveEnd(p); return reply('', 'תפריט'); }
   // מערכת אישית (קידומת שלה): רק השלוחות שיש לה (1-5 וכוכבית)
   const sys = await resolveSystem(p, request).catch(() => ({}));
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
