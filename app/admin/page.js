@@ -935,7 +935,7 @@ function Calls({ api }) {
                     {!msgs ? <Loading /> : !msgs.length ? <Empty text="אין תמלול" /> :
                       msgs.map((m, i) => (
                         <div className={`bub ${m.role === 'user' ? 'u' : 'a'}`} key={i}>
-                          <div className="who">{m.role === 'user' ? 'מתקשר' : 'בוט'}</div>{m.text}
+                          <div className="who">{m.role === 'user' ? 'מתקשר' : 'בוט'}</div>{m.has_audio && <RecPlay api={api} id={m.id} />}{m.text}
                         </div>
                       ))}
                   </div>
@@ -1558,7 +1558,7 @@ function BotUsers({ api, notify }) {
                         {!msgs ? <Loading /> : !msgs.length ? <Empty text="אין תמלול לשיחה הזו" /> :
                           msgs.map((m, i) => (
                             <div className={`bub ${m.role === 'user' ? 'u' : 'a'}`} key={i}>
-                              <div className="who">{m.role === 'user' ? (c.name || 'מתקשר') : 'בוט'}</div>{m.text}
+                              <div className="who">{m.role === 'user' ? (c.name || 'מתקשר') : 'בוט'}</div>{m.has_audio && <RecPlay api={api} id={m.id} />}{m.text}
                             </div>
                           ))}
                       </div>
@@ -2645,8 +2645,13 @@ function SongsPhones({ api, notify }) {
     </div>
   );
 }
+// נגן הקלטה של שאלה (באותו סגנון כמו השירים)
+function RecPlay({ api, id }) {
+  const [now, setNow] = useState(null);
+  return <span style={{ float: 'left', display: 'inline-flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}><SongPlay api={api} file={id} now={now} setNow={setNow} src={`users/audio?id=${id}`} /></span>;
+}
 // נגן שיר אחד: טוען את הקובץ רק כשלוחצים ▶
-function SongPlay({ api, file, now, setNow }) {
+function SongPlay({ api, file, now, setNow, src }) {
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState(null);
   const [err, setErr] = useState('');
@@ -2656,7 +2661,7 @@ function SongPlay({ api, file, now, setNow }) {
     setNow(file); setErr('');
     if (url) return;
     setBusy(true);
-    try { const b = await api(`songs/audio?file=${file}`, { raw: true }); setUrl(URL.createObjectURL(b)); }
+    try { const b = await api(src || `songs/audio?file=${file}`, { raw: true }); setUrl(URL.createObjectURL(b)); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };

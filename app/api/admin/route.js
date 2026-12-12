@@ -245,6 +245,21 @@ async function handle(request, ctx, internal = false) {
       const { SYSTEM_PROMPT } = await import('../yemot/route.js');
       return json(await compareOne(SYSTEM_PROMPT, String(q || '').slice(0, 400)));
     }
+    // השמעת ההקלטה של שאלה מאתר הניהול: הקובץ נמשך מימות (מהמערכת שממנה התקשרו) ומוזרם
+    if (path === 'users/audio' && method === 'GET') {
+      const id = Number(new URL(request.url).searchParams.get('id'));
+      const { hasDb, sql } = await import('../../../lib/db.js');
+      const [m] = hasDb && id ? await sql`select audio from messages where id = ${id}` : [];
+      if (!m?.audio) return json({ ok: false, error: 'אין הקלטה לשאלה הזו' }, 404);
+      const [did, fpath] = String(m.audio).split('|');
+      const main = String(process.env.YEMOT_TOKEN || '');
+      let tok = main.split(':')[0] === did ? main : '';
+      if (!tok) { const [s] = await sql`select password from systems where did = ${did}`.catch(() => []); if (s?.password) tok = `${did}:${s.password}`; }
+      if (!tok) return json({ ok: false, error: 'אין גישה למערכת שממנה התקשרו' }, 404);
+      const yr = await fetch(`https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(tok)}&path=${encodeURIComponent('ivr2:' + fpath)}`, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+      if (!yr || !yr.ok || /json/.test(yr.headers.get('content-type') || '')) return json({ ok: false, error: 'ההקלטה כבר לא נמצאת בימות' }, 404);
+      return new Response(yr.body, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+    }
     if (path === 'users/name-bad' && method === 'POST') {
       const b = await body(request);
       const { markNameBad } = await import('../../../lib/names.js');

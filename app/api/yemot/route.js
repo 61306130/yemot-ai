@@ -197,6 +197,18 @@ function recordRead(msg, n) {
   return `read=${msg}=${ops.join(',')}`;
 }
 
+// מצביע להקלטה של השאלה בימות (מערכת|נתיב) - נשמר עם השאלה כדי שאפשר יהיה לשמוע אותה באתר
+function recRef(value, extension) {
+  if (!value || value === 'None') return null;
+  let path = String(value);
+  if (!path.includes('/')) path = `/${extension || ''}/${path}`;
+  if (!path.startsWith('/')) path = '/' + path;
+  path = path.replace(/\/+/g, '/');
+  if (!/\.\w{2,4}$/.test(path)) path += '.wav';
+  const did = String(currentToken() || YEMOT_TOKEN || '').split(':')[0];
+  return did ? `${did}|${path}` : null;
+}
+
 async function downloadRecording(value, extension) {
   let path = String(value);
   if (!path.includes('/')) path = `/${extension || ''}/${path}`;
@@ -332,7 +344,7 @@ async function handle(request, { mode = '' } = {}) {
           await saveState(`name-${callId}`, { stage: 'name', tries: 1 });
           return reply(
             recordAs(
-              [await say('שלום וברוכים הבאים, כאן בוטי. לפני שמתחילים, בקצרה: בוטי הוא בינה מלאכותית, ויכול לטעות. בשאלות הלכה, רפואה וכסף, התייעצו עם רב או איש מקצוע. השיחות נשמרות, ותוכן לא ראוי נחסם. המשך השיחה הוא הסכמה לתנאים. ועכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
+              [await say('שלום וברוכים הבאים, כאן בוטי. לפני שמתחילים, בקצרה: בוטי הוא בינה מלאכותית, ויכול לטעות. בשאלות הלכה, רפואה וכסף, התייעצו עם רב או איש מקצוע. ההקלטות נשמרות, ותוכן לא ראוי נחסם. המשך השיחה הוא הסכמה לתנאים. ועכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
               'nm1'
             )
           );
@@ -599,7 +611,7 @@ async function handle(request, { mode = '' } = {}) {
     mem.push({ role: 'user', text: transcript }, { role: 'model', text: answerPlain });
     memory.set(callId, mem.slice(-20));
     if (hasDb) {
-      await saveTurn(callId, phone, transcript, answerPlain).catch((e) => console.error('saveTurn:', e));
+      await saveTurn(callId, phone, transcript, answerPlain, recRef(p[`rec${n}`], p.ApiExtension)).catch((e) => console.error('saveTurn:', e));
     }
 
     // התשובה בקול טבעי (קובץ קבוע לכל שיחה), והשאלה הבאה מהמטמון
