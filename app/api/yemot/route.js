@@ -325,7 +325,7 @@ async function handle(request, { mode = '' } = {}) {
     if (p.lim === '1') return reply(`go_to_folder=${folder}`);
     if (p.lim === '2') {
       const digits = phone.startsWith('hidden') ? '' : phone.split('').join(' ');
-      return reply(`id_list_message=${await say(`ככה זה עובד: ספרו לחבר על בוטי. בשיחה הראשונה שלו הוא יתבקש להקיש את מספר הטלפון של מי שהמליץ, ואז שניכם מקבלים עוד ${REF_BONUS} שאלות ביום לשבוע. כל חבר נוסף מוסיף עוד שבוע.${digits ? ` המספר שלכם הוא: ${digits}.` : ''} להתראות!`, { cache: true })}&go_to_folder=/`);
+      return reply(`id_list_message=${await say(`ככה זה עובד: ספרו לחבר על בוטי. בשיחה הראשונה שלו הוא יתבקש להקיש את מספר הטלפון של מי שהמליץ, ואז שניכם מקבלים עוד ${REF_BONUS} שאלות ביום לשבוע הקרוב. כל חבר נוסף מוסיף עוד שבוע.${digits ? ` המספר שלכם הוא: ${digits}.` : ''} להתראות!`, { cache: true })}&go_to_folder=/`);
     }
     return reply('go_to_folder=/');
   }
@@ -433,7 +433,7 @@ async function handle(request, { mode = '' } = {}) {
         }
         return reply(tapRead([await say(
           `הגעתם למגבלה היומית של ${limit} שאלות. יש שתי דרכים לקבל עוד שאלות: ` +
-          `לפתוח מערכת אישית בחינם, ולקבל ${ownerLimit} שאלות ביום, או לצרף חבר לבוטי, ולקבל עוד ${REF_BONUS} שאלות ביום לשבוע. ` +
+          `לפתוח מערכת אישית בחינם, ולקבל ${ownerLimit} שאלות ביום, או לצרף חבר לבוטי, ולקבל עוד ${REF_BONUS} שאלות ביום לשבוע הקרוב. ` +
           'לפתיחת מערכת אישית, הקישו 1. לשמוע איך מצרפים חבר, הקישו 2. לחזרה לתפריט, הקישו 3 או המתינו.', { cache: true })], 'lim', 8));
       }
     }
