@@ -44,24 +44,35 @@ async function nameFlow(p, callId, phone) {
   const start = async (greeting) => reply(recordRead(await say(greeting, { cache: true }), nextRec));
 
   if (st.stage === 'name') {
-    if ((st.tries || 0) >= 4) { await saveState(key, { stage: 'done' }); return start(st.mid ? 'בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.' : 'בסדר, נמשיך בלי שם. שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.'); }
-    let name = '';
+    // המנהל ביקש שם תקין: אי אפשר להמשיך בלי שם. אחרי כמה ניסיונות - חוזרים לתפריט, ובשיחה הבאה מבקשים שוב
+    if (st.fix && (st.tries || 0) >= 5) {
+      await saveState(key, { stage: 'done' });
+      return reply(`id_list_message=${await say('לא הצלחנו לקלוט את השם. כדי להמשיך להשתמש בבוטי צריך להקליט שם פרטי ושם משפחה. נסו שוב בשיחה הבאה.', { cache: true })}&go_to_folder=/`);
+    }
+    if ((st.tries || 0) >= 4 && !st.fix) { await saveState(key, { stage: 'done' }); return start(st.mid ? 'בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.' : 'בסדר, נמשיך בלי שם. שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.'); }
+    let name = '', recId = null;
     try {
       const audio = await downloadRecording(p[`nm${a}`], p.ApiExtension);
       name = cleanName((await transcribe(audio, 'שם פרטי ושם משפחה בעברית')).text);
+      // שומרים את ההקלטה של השם (לשמיעה באתר)
+      if (!phone.startsWith('hidden')) {
+        const { saveNameRecording } = await import('../../../lib/names.js');
+        recId = await saveNameRecording(phone, callId, audio, name, st.mid ? 'self' : st.fix ? 'fix' : 'first').catch(() => null);
+      }
     } catch (e) {
       console.error('רישום שם:', String(e?.message || e).slice(0, 200));
     }
     if (!name) return askName('לא שמעתי. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
     if (name.split(' ').length < 2) return askName('אנחנו צריכים גם שם משפחה. אמרו את השם הפרטי ושם המשפחה ביחד, אחרי הצליל, ובסיום הקישו סולמית');
-    await saveState(key, { ...st, stage: 'confirm', name, expect: `nc${b + 1}` });
+    await saveState(key, { ...st, stage: 'confirm', name, recId, expect: `nc${b + 1}` });
     return reply(tapRead([await say(`שמעתי: ${name}. אם זה נכון, הקישו 1. להקלטה מחדש, הקישו 2.`, { name: `nm-${callId}` })], `nc${b + 1}`, 10));
   }
   // אישור
   const v = String(p[`nc${b}`] || '');
   if (v === '1' && st.name) {
     const { setCallerName } = await import('../../../lib/names.js');
-    await setCallerName(phone, st.name, st.mid ? 'self' : st.fix ? 'fix' : 'first').catch((e) => console.error('שמירת שם:', e));
+    await setCallerName(phone, st.name, st.fix ? 'fix' : st.mid ? 'self' : 'first').catch((e) => console.error('שמירת שם:', e));
+    if (st.recId) { const { confirmNameRecording } = await import('../../../lib/names.js'); await confirmNameRecording(st.recId, phone).catch(() => {}); }
     await saveState(key, { stage: 'done' });
     if (st.fix) return start(`תודה, ${st.name}. השם עודכן. עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
     if (!st.mid && !st.fix && !phone.startsWith('hidden')) {
@@ -313,6 +324,20 @@ async function handle(request, { mode = '' } = {}) {
     }
   }
 
+  // המנהל סימן שהשם לא תקין: אין שאלות עד שמקליטים שם חדש - גם אם הסימון נעשה באמצע שיחה
+  if (n > 0 && hasDb && !phone.startsWith('hidden')) {
+    const nst0 = await loadState(`name-${callId}`).catch(() => null);
+    const inFlow = nst0?.mid && nst0.stage !== 'done';
+    if (!inFlow) {
+      const [cb] = await sql`select name_bad from callers where phone = ${phone}`.catch(() => []);
+      if (cb?.name_bad) {
+        const a0 = Object.keys(p).filter((k) => /^nm\d+$/.test(k)).length;
+        await saveState(`name-${callId}`, { stage: 'name', tries: 1, fix: true, mid: true, n, expect: `nm${a0 + 1}` });
+        return reply(recordAs([await say('רגע לפני שנמשיך: השם שרשום אצל בוטי אינו תקין. כדי להמשיך, אמרו אחרי הצליל את השם הפרטי ושם המשפחה המלאים והאמיתיים שלכם, ובסיום הקישו סולמית.', { cache: true })], `nm${a0 + 1}`));
+      }
+    }
+  }
+
   // קוד גישה שהמנהל קבע למתקשר (או לכולם) - לפני כל דבר אחר
   if (n === 0 && hasDb && !SEARCH && !phone.startsWith('hidden')) {
     const gate = await codeGate(p, phone, say).catch((e) => { logError('notices', e); return null; });
@@ -357,6 +382,13 @@ async function handle(request, { mode = '' } = {}) {
       return await nameFlow(p, callId, phone);
     } catch (e) {
       logError('ai-call', e);
+      // מי שהמנהל ביקש ממנו שם תקין - לא ממשיכים לשאלות גם כשיש תקלה
+      const nst = await loadState(`name-${callId}`).catch(() => null);
+      if (nst?.fix) {
+        const a2 = Object.keys(p).filter((k) => /^nm\d+$/.test(k)).length;
+        await saveState(`name-${callId}`, { ...nst, stage: 'name', tries: (nst.tries || 0) + 1, expect: `nm${a2 + 1}` }).catch(() => {});
+        return reply(recordAs([await say('סליחה, לא הצלחתי לקלוט. אמרו שוב את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית.', { cache: true })], `nm${a2 + 1}`));
+      }
       return reply(recordRead(await say('שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.', { cache: true }), 1));
     }
   }
@@ -382,7 +414,7 @@ async function handle(request, { mode = '' } = {}) {
           );
         }
         // המנהל סימן שהשם לא תקין - מבקשים להקליט שם מלא ואמיתי (אותו תהליך כמו ברישום ראשון)
-        if (caller.name_bad && !phone.startsWith('hidden') && !SEARCH) {
+        if (caller.name_bad && !phone.startsWith('hidden')) {
           await saveState(`name-${callId}`, { stage: 'name', tries: 1, fix: true });
           return reply(recordAs([await say('שלום, כאן בוטי. בוטי זיהה שהשם שרשום אצלו אינו תקין. כדי שנוכל לפנות אליכם נכון, אמרו אחרי הצליל את השם הפרטי ושם המשפחה המלאים והאמיתיים שלכם, ובסיום הקישו סולמית.', { cache: true })], 'nm1'));
         }

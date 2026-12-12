@@ -1897,8 +1897,18 @@ function BotUsers({ api, notify }) {
                         <span style={{ position: 'absolute', insetInlineStart: -19, top: 13, width: 10, height: 10, borderRadius: 9, background: i === 0 ? 'var(--a1)' : 'var(--muted)', boxShadow: '0 0 0 3px var(--bg)' }} />
                         <b>{h.name || '(ללא שם)'}</b>{i === 0 && <span className="tag ok" style={{ marginInlineStart: 6 }}>נוכחי</span>}
                         <div className="mt">{({ first: 'רישום ראשון', self: 'המשתמש שינה בשיחה', fix: 'הקליט מחדש לבקשת המנהל', admin: 'מנהל באתר', phone_admin: 'מנהל בטלפון', before: 'השם הקודם' })[h.source] || h.source}{h.source !== 'before' ? ` · ${fmtT(h.at)}` : ''}</div>
+                        {h.rec_id && <RecPlay api={api} src={`users/name-audio?id=${h.rec_id}`} label="🎙️ ההקלטה של השם" />}
                       </div>))}
                   </div>
+                </div>)}
+              {(prof.nameRecs || []).filter((r) => !r.confirmed).length > 0 && (
+                <div style={{ marginTop: 6 }}>
+                  <h4 style={{ margin: '6px 0 8px' }}>🎙️ ניסיונות הקלטה של השם <span className="mt">· שלא אושרו ({prof.nameRecs.filter((r) => !r.confirmed).length})</span></h4>
+                  {prof.nameRecs.filter((r) => !r.confirmed).slice(0, 6).map((r) => (
+                    <div key={r.id} style={{ marginBottom: 8, padding: '8px 12px', borderRadius: 12, background: 'var(--panel2)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13 }}><span>התמלול: <b>{r.text || 'לא נקלט'}</b></span><span className="mt">{fmtT(r.created_at)}</span></div>
+                      <RecPlay api={api} src={`users/name-audio?id=${r.id}`} label="🎙️ השמעת הניסיון" />
+                    </div>))}
                 </div>)}
               <div className="swrow">
                 <div className="tx"><b>מנהל</b><span>{c.is_admin ? 'מזוהה כמנהל לפי מספר הטלפון: בלי סינון, ויקבל יכולות ניהול בשיחה' : 'מתקשר רגיל'}</span></div>
@@ -3059,7 +3069,7 @@ const REC_CSS = `.recp{display:flex;align-items:center;gap:10px;margin-top:9px;p
 .recp .bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:5px;background:currentColor;opacity:.8}
 .recp .tm{flex:0 0 auto;font-size:11.5px;opacity:.75;font-variant-numeric:tabular-nums;min-width:74px;text-align:end}
 .recp .lb{flex:0 0 auto;font-size:11.5px;opacity:.75}`;
-function RecPlay({ api, id }) {
+function RecPlay({ api, id, src, label }) {
   const [state, setState] = useState('idle'); // idle / loading / playing / paused / error
   const [err, setErr] = useState('');
   const [t, setT] = useState({ cur: 0, dur: 0 });
@@ -3070,7 +3080,7 @@ function RecPlay({ api, id }) {
     if (a.current) { a.current.paused ? a.current.play() : a.current.pause(); return; }
     setState('loading'); setErr('');
     try {
-      const b = await api(`users/audio?id=${id}`, { raw: true });
+      const b = await api(src || `users/audio?id=${id}`, { raw: true });
       const el = new Audio(URL.createObjectURL(b));
       el.onplay = () => setState('playing'); el.onpause = () => setState('paused'); el.onended = () => { setState('paused'); el.currentTime = 0; };
       el.ontimeupdate = () => setT({ cur: el.currentTime, dur: el.duration });
@@ -3092,7 +3102,7 @@ function RecPlay({ api, id }) {
         {state === 'loading' ? <span className="spin" style={{ width: 13, height: 13 }} /> : state === 'playing' ? '❚❚' : '▶'}
       </button>
       {state === 'error' ? <span className="lb" style={{ whiteSpace: 'normal' }}>⚠️ {err}</span> : state === 'idle' ? (
-        <span className="lb">🎙️ ההקלטה המקורית של השאלה</span>
+        <span className="lb">{label || '🎙️ ההקלטה המקורית של השאלה'}</span>
       ) : (
         <>
           <div className="bar" onClick={seek}><i style={{ width: `${t.dur ? (t.cur / t.dur) * 100 : 0}%` }} /></div>

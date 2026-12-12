@@ -230,7 +230,9 @@ async function handle(request, ctx, internal = false) {
         const refs = await referralStats(phone).catch(() => null);
         const invitedList = await sql`select r.new_phone as phone, coalesce(c.name, '') as name, r.at from referrals r left join callers c on c.phone = r.new_phone where r.ref_phone = ${phone} order by r.at desc limit 30`.catch(() => []);
         const invitedByName = refs?.invitedBy ? (await sql`select name from callers where phone = ${refs.invitedBy}`.catch(() => []))[0]?.name || '' : '';
+        const { nameRecordings } = await import('../../../lib/names.js');
         return json({ profile: prof && { ...prof, caller: { ...prof.caller, name_bad: await nameBadOf(phone).catch(() => false) }, names: await nameHistory(phone).catch(() => []),
+          nameRecs: await nameRecordings(phone).catch(() => []),
           grants: await listGrants(phone).catch(() => []), bonus: await bonusToday(phone).catch(() => ({ daily: 0, pool: 0 })),
           referral: refs && { ...refs, invitedByName, invitedList } } });
       }
@@ -358,6 +360,12 @@ async function handle(request, ctx, internal = false) {
       return json(await compareOne(SYSTEM_PROMPT, String(q || '').slice(0, 400)));
     }
     // השמעת ההקלטה של שאלה מאתר הניהול: הקובץ נמשך מימות (מהמערכת שממנה התקשרו) ומוזרם
+    if (path === 'users/name-audio' && method === 'GET') {
+      const { nameRecordingWav } = await import('../../../lib/names.js');
+      const wav = await nameRecordingWav(new URL(request.url).searchParams.get('id')).catch(() => null);
+      if (!wav) return json({ ok: false, error: 'ההקלטה לא נמצאה' }, 404);
+      return new Response(wav, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+    }
     if (path === 'users/audio' && method === 'GET') {
       const id = Number(new URL(request.url).searchParams.get('id'));
       const { hasDb, sql } = await import('../../../lib/db.js');
