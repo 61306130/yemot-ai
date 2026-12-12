@@ -307,7 +307,8 @@ async function handle(request, ctx, internal = false) {
       const text = (await body(request)).text || s['menu.text'];
       if (!text) return json({ ok: false, error: 'אין טקסט לתפריט' }, 400);
       await setSettings({ 'menu.text': text });
-      const result = await speakToPath(text, s['menu.path'] || '/M1000');
+      const result = await speakToPath(text, s['menu.path'] || '/M1000', undefined, { force: true });
+      await setSettings({ 'menu.customAudio': false }); // פרסום מהאתר מחליף את ההודעה המוקלטת
       return json({ ok: true, yemot: result });
     }
 
