@@ -254,6 +254,7 @@ html[data-dense=1] .card{padding:16px}html[data-dense=1] .head{margin-bottom:14p
 
 /* ============================ אייקונים ============================ */
 const I = {
+  music: 'M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM21 16a3 3 0 11-6 0 3 3 0 016 0z',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
   phone: 'M4 4h5l2 5-3 2a14 14 0 006 6l2-3 5 2v5a2 2 0 01-2 2A17 17 0 013 6a2 2 0 012-2z',
   users: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM3 21a7 7 0 0118 0',
@@ -517,6 +518,7 @@ const TABS = [
   ['podcast', 'פודקאסט', I.mic, 'שירותים'],
   ['transit', 'תחבורה', I.route, 'שירותים'],
   ['voting', 'הצבעה', I.vote, 'שירותים'],
+  ['songs', 'קו השירים', I.music || I.mic, 'שירותים'],
   ['systems', 'מערכות', I.server, 'תשתית'],
   ['system', 'בריאות המערכת', I.pulse, 'תשתית'],
 ];
@@ -561,7 +563,7 @@ function Dash({ onLogout, readOnly = false }) {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const go = (id) => { setTab(id); setOpen(false); setPal(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, system: System }[tab];
+  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, songs: SongsLine, system: System }[tab];
   const cur = TABS.find((t) => t[0] === tab);
   const errN = pulseD?.kpi?.errors24h || 0;
   const live = pulseD?.kpi?.live || 0;
@@ -2558,6 +2560,114 @@ function AiCompare({ api, notify }) {
               <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setVote((v) => ({ ...v, [q]: 't' }))}>שתיהן דומות</button>
             </div>))}
         </div>)}
+    </div>
+  );
+}
+
+// ---------- קו השירים (שרת נפרד, דרך תיווך בשרת שלנו) ----------
+function SongsLine({ api, notify }) {
+  const [sub, setSub] = useState('overview');
+  const [ov, reloadOv, errOv] = useLoad(() => api('songs/overview'), [api]);
+  return (
+    <>
+      <Head title="קו השירים" sub="ניהול קו השירים: סיכום, מספרים מורשים וספריית השירים" right={<button className="btn ghost sm" onClick={reloadOv}>רענון</button>} />
+      <div className="vt-tabs">{[['overview', 'סיכום'], ['phones', 'מספרים מורשים'], ['songs', 'ספריית שירים']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {errOv ? <div className="card glass"><Empty icon="🎵" text={errOv} /></div> : !ov ? <Loading /> : (
+        <>
+          {sub === 'overview' && (
+            <>
+              <div className="kgrid" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
+                <div className="kp glass"><div className="kh">שירים בספרייה</div><div className="kv"><CountUp v={ov.songs || 0} /></div></div>
+                <div className="kp glass"><div className="kh">השמעות היום</div><div className="kv"><CountUp v={ov.plays_today || 0} /></div></div>
+                <div className="kp glass"><div className="kh">משתמשים</div><div className="kv"><CountUp v={ov.users || 0} /></div></div>
+                <div className="kp glass"><div className="kh">מספרים מורשים</div><div className="kv"><CountUp v={ov.phones || 0} /></div></div>
+                <div className="kp glass"><div className="kh">שימוש החודש</div><div className="kv" style={{ fontSize: 22 }}>{typeof ov.usage_month === 'object' ? Object.values(ov.usage_month || {}).reduce((a, x) => a + (Number(x) || 0), 0) : (ov.usage_month ?? '—')}</div></div>
+              </div>
+              {ov.settings && (
+                <div className="card glass">
+                  <div className="ch"><div><h3>⚙️ הגדרות</h3><p>מוגדרות בשרת של קו השירים</p></div></div>
+                  <div className="rows">
+                    <div className="row"><div className="nm">שלוחת השירים</div><div className="mt">{ov.settings.folder || '—'}</div></div>
+                    <div className="row"><div className="nm">אורך שיר מקסימלי</div><div className="mt">{ov.settings.max_duration_sec ? `${Math.round(ov.settings.max_duration_sec / 60)} דקות` : '—'}</div></div>
+                    <div className="row"><div className="nm">עודכן</div><div className="mt">{ov.time ? timeAgo(new Date(ov.time * 1000)) : '—'}</div></div>
+                  </div>
+                </div>)}
+            </>)}
+          {sub === 'phones' && <SongsPhones api={api} notify={notify} />}
+          {sub === 'songs' && <SongsLibrary api={api} />}
+        </>
+      )}
+    </>
+  );
+}
+function SongsPhones({ api, notify }) {
+  const [d, reload, err] = useLoad(() => api('songs/phones'), [api]);
+  const [ph, setPh] = useState('');
+  const [busy, setBusy] = useState(false);
+  const act = async (body, msg) => {
+    setBusy(true);
+    try { await api('songs/phones', { method: 'POST', body }); notify(msg); reload(); } catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const list = d?.phones || [];
+  return (
+    <div className="card glass">
+      <div className="ch"><div><h3>📱 מספרים מורשים</h3><p>רק מספרים ברשימה יכולים להשתמש בקו. מגבלה 0 = בלי הגבלה</p></div></div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+        <input className="inp" style={{ maxWidth: 260, direction: 'ltr', textAlign: 'right' }} inputMode="tel" value={ph} onChange={(e) => setPh(e.target.value)} placeholder="מספר טלפון, למשל 0501234567" />
+        <button className="btn sm" disabled={busy || !ph.trim()} onClick={() => act({ action: 'add', phone: ph }, 'המספר נוסף').then(() => setPh(''))}>הוספה</button>
+      </div>
+      {err ? <Empty text={err} /> : !d ? <Loading /> : !list.length ? <Empty icon="📱" text="אין מספרים" /> : (
+        <div className="rows">
+          {list.map((x) => (
+            <div className="row" key={x.phone}>
+              <div className="av">{x.admin ? '👑' : '📞'}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="nm" style={{ direction: 'ltr', textAlign: 'right' }}>{fmtPhone(x.phone)} {x.admin && <span className="tag warn">מנהל</span>}</div>
+                <div className="mt">{x.plays_today} השמעות היום · {x.history} שירים בהיסטוריה{x.limit ? ` · מגבלה ${x.limit} ביום` : ''}</div>
+              </div>
+              {!x.admin && (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <select className="inp" style={{ width: 'auto', padding: '6px 8px', fontSize: 12.5 }} value={x.limit || 0} disabled={busy}
+                    onChange={(e) => act({ action: 'limit', phone: x.phone, limit: Number(e.target.value) }, 'המגבלה עודכנה')}>
+                    {[0, 5, 10, 20, 30, 50, 100].map((n) => <option key={n} value={n}>{n ? `${n} ביום` : 'בלי מגבלה'}</option>)}
+                  </select>
+                  <button className="btn danger sm" disabled={busy} onClick={() => confirm(`להסיר את ${x.phone}?`) && act({ action: 'remove', phone: x.phone }, 'המספר הוסר')}>הסרה</button>
+                </div>)}
+            </div>))}
+        </div>)}
+    </div>
+  );
+}
+function SongsLibrary({ api }) {
+  const [q, setQ] = useState('');
+  const [qq, setQq] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQq(q.trim()), 350); return () => clearTimeout(t); }, [q]);
+  const [d, , err] = useLoad(() => api(`songs/songs?limit=200${qq ? '&q=' + encodeURIComponent(qq) : ''}`), [api, qq]);
+  return (
+    <div className="grid cols" style={{ alignItems: 'start' }}>
+      <div className="card glass">
+        <div className="ch"><div><h3>🎵 הספרייה</h3><p>{d ? `${d.total} שירים · מהחדש לישן` : ''}</p></div>
+          <input className="inp" style={{ width: 220, padding: '7px 12px' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש שיר" /></div>
+        {err ? <Empty text={err} /> : !d ? <Loading /> : !d.songs?.length ? <Empty icon="🎵" text="לא נמצאו שירים" /> : (
+          <div className="rows" style={{ maxHeight: 620, overflowY: 'auto' }}>
+            {d.songs.map((x) => (
+              <div className="row" key={x.id}>
+                <div className="av">🎵</div>
+                <div style={{ flex: 1, minWidth: 0 }}><div className="nm" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.title || x.id}</div>
+                  <div className="mt">{x.added ? timeAgo(new Date(x.added * 1000)) : ''}{x.file != null ? ` · קובץ ${x.file}` : ''}</div></div>
+                <div className="end">{x.listens} האזנות</div>
+              </div>))}
+          </div>)}
+      </div>
+      <div className="card glass">
+        <div className="ch"><div><h3>🏆 הכי מושמעים</h3></div></div>
+        {!d ? <Loading /> : !(d.top || []).length ? <Empty text="אין עדיין נתונים" /> : d.top.map((x, i) => (
+          <div key={x.id} style={{ marginBottom: 9 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4, gap: 8 }}><b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{i + 1}. {x.title}</b><span className="mt">{x.listens}</span></div>
+            <div className="meter" style={{ marginTop: 0 }}><i style={{ width: `${(x.listens / Math.max(1, d.top[0].listens)) * 100}%` }} /></div>
+          </div>))}
+      </div>
     </div>
   );
 }

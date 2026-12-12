@@ -183,6 +183,34 @@ async function handle(request, ctx, internal = false) {
     if (path === 'cleanup' && method === 'GET') return json({ last: (await getSettings())['cleanup.last'] || null });
     if (path === 'cleanup/run' && method === 'POST') return json({ report: await runCleanup() });
     if (path === 'errors' && method === 'GET') return json({ errors: await recentErrors() });
+    // קו השירים: מתווך לשרת של קו השירים. המפתח נשאר בשרת (SONGS_API_KEY) ולא מגיע לדפדפן.
+    // רק נתיבים מוגדרים: סיכום, מספרים מורשים (צפייה ועריכה) וספריית השירים
+    if (path.startsWith('songs/')) {
+      const base = String(process.env.SONGS_API_URL || '').trim().replace(/\/+$/, '');
+      const key = String(process.env.SONGS_API_KEY || '').trim();
+      if (!base || !key) return json({ ok: false, error: 'חסרים SONGS_API_URL או SONGS_API_KEY ב-Vercel' }, 400);
+      const sub = path.slice(6);
+      const allowed = { 'GET overview': 1, 'GET phones': 1, 'POST phones': 1, 'GET songs': 1 };
+      if (!allowed[`${method} ${sub}`]) return json({ ok: false, error: 'נתיב לא נתמך' }, 404);
+      const qs = new URL(request.url).searchParams;
+      const fwd = new URLSearchParams();
+      if (sub === 'songs') { if (qs.get('q')) fwd.set('q', qs.get('q').slice(0, 80)); fwd.set('limit', String(Math.min(500, Number(qs.get('limit')) || 200))); }
+      const url = `${base}/api/admin/${sub}${fwd.toString() ? '?' + fwd : ''}`;
+      let r;
+      try {
+        r = await fetch(url, {
+          method, signal: AbortSignal.timeout(25000),
+          headers: { 'x-api-key': key, ...(method === 'POST' ? { 'content-type': 'application/json' } : {}) },
+          ...(method === 'POST' ? { body: JSON.stringify(await body(request)) } : {}),
+        });
+      } catch (e) { return json({ ok: false, error: 'שרת קו השירים לא עונה (אולי מתעורר משינה - נסו שוב בעוד חצי דקה)' }, 502); }
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 401) return json({ ok: false, error: 'המפתח לא תואם: SONGS_API_KEY צריך להיות זהה ל-ADMIN_API_KEY בשרת של קו השירים' }, 502);
+      if (!r.ok) return json({ ok: false, error: data.error || `שגיאה ${r.status} משרת קו השירים` }, r.status >= 500 ? 502 : r.status);
+      // לא מעבירים לדפדפן מידע טכני על עקיפת חסימות ועל הפודקאסט
+      if (sub === 'overview') { delete data.youtube; delete data.podcast; }
+      return json({ ok: true, ...data });
+    }
     if (path === 'ai/questions' && method === 'GET') {
       const { hasDb, sql } = await import('../../../lib/db.js');
       const rows = hasDb ? await sql`select distinct on (text) text, created_at from messages where role = 'user' and length(text) between 8 and 300
