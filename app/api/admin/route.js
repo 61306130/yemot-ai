@@ -239,6 +239,12 @@ async function handle(request, ctx, internal = false) {
       const { mistralOn, githubOn, nvidiaOn } = await import('../../../lib/ai.js');
       return json({ questions: pick, mistral: mistralOn || githubOn || nvidiaOn });
     }
+    if (path === 'ai/nvidia-models' && method === 'GET') {
+      const key = String(process.env.NVIDIA_API_KEY || '').trim();
+      if (!key) return json({ ok: false, error: 'אין NVIDIA_API_KEY' }, 400);
+      const r = await fetch('https://integrate.api.nvidia.com/v1/models', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) }).then((x) => x.json()).catch(() => ({}));
+      return json({ ok: true, models: (r.data || []).map((m) => m.id).filter((id) => !/embed|rerank|guard|safety|reward|parse|ocr|asr|tts|clip/i.test(id)).sort() });
+    }
     if (path === 'ai/compare' && method === 'POST') {
       const { q } = await body(request);
       const { compareOne } = await import('../../../lib/ai.js');
