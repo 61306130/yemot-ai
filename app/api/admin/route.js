@@ -244,7 +244,7 @@ async function handle(request, ctx, internal = false) {
       if (!key) return json({ ok: false, error: 'אין NVIDIA_API_KEY' }, 400);
       const r = await fetch('https://integrate.api.nvidia.com/v1/models', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) }).then((x) => x.json()).catch(() => ({}));
       const st = await getSettings();
-      return json({ ok: true, chosen: st['ai.nvidiaModels'] || [], models: (r.data || []).map((m) => m.id).filter((id) => !/embed|rerank|guard|safety|reward|parse|ocr|asr|tts|clip/i.test(id)).sort() });
+      return json({ ok: true, chosen: st['ai.nvidiaModels'] || [], models: (r.data || []).map((m) => m.id).filter((id) => !/translate|decider|embed|rerank|guard|safety|reward|parse|ocr|asr|tts|clip|detector|cosmos|synthetic/i.test(id)).sort() });
     }
     if (path === 'ai/nvidia-models' && method === 'POST') {
       const { models } = await body(request);
