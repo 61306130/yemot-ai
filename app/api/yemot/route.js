@@ -287,6 +287,12 @@ async function handle(request, { mode = '' } = {}) {
     return reply('id_list_message=t-השרת עדיין לא הוגדר&go_to_folder=hangup');
   }
 
+  // מספר חסוי: אי אפשר להגביל, לנעול או לחסום אותו - לכן בוטי מדבר רק עם מספרים מזוהים (שאר השירותים פתוחים לו)
+  // ביטול: הגדרה bot.blockHidden = false
+  if (!SEARCH && phone.startsWith('hidden') && cfgV['bot.blockHidden'] !== false) {
+    return reply(`id_list_message=${await say('כדי לדבר עם בוטי, יש להתקשר ממספר מזוהה. שאר השירותים בקו פתוחים גם ממספר חסוי.', { cache: true })}&go_to_folder=/`);
+  }
+
   // ההקלטה האחרונה ששלחה ימות (rec1, rec2, ...)
   const recs = Object.keys(p)
     .filter((k) => /^rec\d+$/.test(k))

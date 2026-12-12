@@ -1814,6 +1814,7 @@ function BotSettings({ api, notify }) {
         'voice.rate': Number(s['voice.rate']) || 0, 'voice.answerRate': Number(s['voice.answerRate']) || 0, 'bot.niqqud': s['bot.niqqud'] !== false, 'voice.nakdan': s['voice.nakdan'] === true,
         'bot.dailyLimit': Math.max(0, Number(s['bot.dailyLimit']) || 0),
         'bot.dailyLimitOwner': Math.max(0, Number(s['bot.dailyLimitOwner']) || 0),
+        'bot.blockHidden': s['bot.blockHidden'] !== false,
         'bot.music': s['bot.music'] !== false,
         'bot.vertex': s['bot.vertex'] !== false,
         'bot.filter': s['bot.filter'] !== false, 'bot.filterSmart': s['bot.filterSmart'] !== false, 'bot.filterWords': s['bot.filterWords'] || '', 'bot.filterReply': s['bot.filterReply'] || '',
@@ -1906,6 +1907,10 @@ function BotSettings({ api, notify }) {
           <label className="fld"><span className="lb">מקסימום שאלות ביום למי שפתח מערכת אישית</span>
             <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimitOwner'] ?? 40} onChange={(e) => up('bot.dailyLimitOwner', e.target.value)} />
           </label>
+          <div className="swrow" style={{ marginTop: 6 }}>
+            <div className="tx"><b>בוטי רק למספרים מזוהים</b><span>למספר חסוי אי אפשר לספור שאלות, לנעול או לחסום — לכן הוא שומע שיש להתקשר ממספר מזוהה. שאר השירותים בקו פתוחים לו</span></div>
+            <button className={`sw ${s['bot.blockHidden'] !== false ? 'on' : ''}`} onClick={() => up('bot.blockHidden', s['bot.blockHidden'] === false)} />
+          </div>
         </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
