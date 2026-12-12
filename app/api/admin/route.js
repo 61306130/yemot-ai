@@ -243,7 +243,13 @@ async function handle(request, ctx, internal = false) {
       const key = String(process.env.NVIDIA_API_KEY || '').trim();
       if (!key) return json({ ok: false, error: 'אין NVIDIA_API_KEY' }, 400);
       const r = await fetch('https://integrate.api.nvidia.com/v1/models', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) }).then((x) => x.json()).catch(() => ({}));
-      return json({ ok: true, models: (r.data || []).map((m) => m.id).filter((id) => !/embed|rerank|guard|safety|reward|parse|ocr|asr|tts|clip/i.test(id)).sort() });
+      const st = await getSettings();
+      return json({ ok: true, chosen: st['ai.nvidiaModels'] || [], models: (r.data || []).map((m) => m.id).filter((id) => !/embed|rerank|guard|safety|reward|parse|ocr|asr|tts|clip/i.test(id)).sort() });
+    }
+    if (path === 'ai/nvidia-models' && method === 'POST') {
+      const { models } = await body(request);
+      await setSettings({ 'ai.nvidiaModels': (Array.isArray(models) ? models : []).map(String).slice(0, 3) });
+      return json({ ok: true });
     }
     if (path === 'ai/compare' && method === 'POST') {
       const { q } = await body(request);

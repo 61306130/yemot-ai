@@ -2509,6 +2509,35 @@ function Voters({ api }) {
 
 /* ============================ מערכת ============================ */
 const SRC = { news: 'חדשות', transit: 'תחבורה', podcast: 'פודקאסט', vote: 'הצבעה', 'vote-admin': 'ניהול הצבעה', 'ai-call': 'בוט AI', 'ai-busy': 'עומס AI', 'admin-api': 'אתר ניהול', cleanup: 'ניקוי', translate: 'תרגומון', setup: 'פתיחת מערכת', filter: 'סינון תכנים', 'voice-late': 'קול באיחור', 'voice-fail': 'קול נכשל', 'chirp-fail': 'Chirp נכשל', 'voice-pause': 'קול מושבת' };
+// בחירת המודלים של NVIDIA (עד 3, לפי הסדר שנבחרו)
+function NvidiaPicker({ api, notify }) {
+  const [d, reload] = useLoad(() => api('ai/nvidia-models').catch(() => null), [api]);
+  const [sel, setSel] = useState(null);
+  const [q, setQ] = useState('');
+  useEffect(() => { if (d?.chosen) setSel(d.chosen); }, [d]);
+  if (!d || !d.models) return null;
+  const cur = sel || [];
+  const toggle = (m) => setSel(cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m].slice(0, 3));
+  const save = async () => { try { await api('ai/nvidia-models', { method: 'POST', body: { models: cur } }); notify(cur.length ? 'נשמר - אלה המודלים של NVIDIA' : 'חזרה לבחירה אוטומטית'); reload(); } catch (e) { notify(e.message, 'err'); } };
+  const list = d.models.filter((m) => !q || m.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <details style={{ marginBottom: 12 }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 13.5 }}>⚙️ מודלים של NVIDIA ({d.models.length} זמינים) — {d.chosen?.length ? `נבחרו: ${d.chosen.map((m) => m.split('/').pop()).join(', ')}` : 'בחירה אוטומטית'}</summary>
+      <div style={{ marginTop: 10 }}>
+        <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <input className="inp" style={{ maxWidth: 240, padding: '7px 12px' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש מודל (llama, qwen, gemma...)" />
+          <button className="btn sm" onClick={save}>שמירה ({cur.length}/3)</button>
+          {cur.length > 0 && <button className="btn ghost sm" onClick={() => setSel([])}>ניקוי</button>}
+        </div>
+        <div className="vt-chips" style={{ maxHeight: 220, overflowY: 'auto' }}>
+          {list.map((m) => <button key={m} className={cur.includes(m) ? 'on' : ''} onClick={() => toggle(m)}>{cur.includes(m) ? `${cur.indexOf(m) + 1}. ` : ''}{m}</button>)}
+        </div>
+        <div className="mt" style={{ marginTop: 6, fontSize: 12 }}>טיפ: מודלים עם מספר קטן (8b–70b) עונים מהר. ענקיים (400b ומעלה) איטיים. אחרי שמירה - ▶ הרצה כדי להשוות.</div>
+      </div>
+    </details>
+  );
+}
+
 // השוואת מנועים: אותן שאלות אמיתיות מהקו, Gemini מול Mistral, זו לצד זו
 function AiCompare({ api, notify }) {
   const [qs, setQs] = useState(null);
@@ -2536,6 +2565,7 @@ function AiCompare({ api, notify }) {
       <div className="ch"><div><h3>⚖️ השוואת מנועים</h3>
         <p>{mistral ? `${qs?.length || 0} שאלות אמיתיות מהקו (14 ימים אחרונים). בחרו בכל שורה איזו תשובה טובה יותר` : 'אין עוד מנוע להשוואה — הוסיפו GITHUB_MODELS_TOKEN ב-Vercel ועשו Redeploy'}</p></div>
         <button className="btn sm" disabled={running || !qs?.length} onClick={run}>{running ? <span className="spin" /> : '▶ הרצה'}</button></div>
+      <NvidiaPicker api={api} notify={notify} />
       {Object.keys(vote).length > 0 && <div className="vt-chips" style={{ marginBottom: 10 }}>{labels.map((l) => <button key={l} className="on">{l} {score[l] || 0}</button>)}<button>שוויון {score.t || 0}</button></div>}
       {Object.keys(res).length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 700, overflowY: 'auto' }}>
