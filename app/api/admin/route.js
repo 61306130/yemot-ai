@@ -236,8 +236,8 @@ async function handle(request, ctx, internal = false) {
       // בלי בקשות תזכורת: בשיחה אמיתית בוטי מטפל בהן בעצמו ולא שולח ל-AI
       const { TRIGGER } = await import('../../../lib/reminder-bot.js');
       const pick = rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).filter((r) => !TRIGGER.test(r.text)).slice(0, 2).map((r) => r.text);
-      const { mistralOn, githubOn } = await import('../../../lib/ai.js');
-      return json({ questions: pick, mistral: mistralOn || githubOn });
+      const { mistralOn, githubOn, nvidiaOn } = await import('../../../lib/ai.js');
+      return json({ questions: pick, mistral: mistralOn || githubOn || nvidiaOn });
     }
     if (path === 'ai/compare' && method === 'POST') {
       const { q } = await body(request);
