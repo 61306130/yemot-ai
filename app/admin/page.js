@@ -1820,28 +1820,12 @@ function VoicePreview({ api, notify, voice, rate }) {
 }
 
 /* ============================ תפריט ראשי ============================ */
-function MenuTab({ api, notify }) {
-  const [d] = useLoad(() => api('settings'), [api]);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { if (d?.settings) setText(d.settings['menu.text'] || ''); }, [d]);
-  const publish = async () => {
-    setBusy(true);
-    try { await api('menu/publish', { method: 'POST', body: { text } }); notify('הודעת התפריט נוצרה ועלתה לימות ✓'); }
-    catch (e) { notify(e.message, 'err'); }
-    setBusy(false);
-  };
+function MenuTab() {
   return (
     <>
-      <Head title="תפריט ראשי" sub="הודעת הפתיחה של השלוחה הראשית, בקול טבעי" />
+      <Head title="תפריט ראשי" sub="הודעת הפתיחה של השלוחה הראשית" />
       <div className="card glass" style={{ maxWidth: 680 }}>
-        <label className="fld"><span className="lb">טקסט התפריט</span>
-          <textarea className="inp" style={{ minHeight: 170 }} value={text} onChange={(e) => setText(e.target.value)}
-            placeholder={'שלום. לבוטי, העוזר החכם, הקישו 1. לפודקאסט הקישו 2...'} /></label>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button className="btn" onClick={publish} disabled={busy || !text.trim()}>{busy ? <span className="spin" /> : 'צור והעלה לימות'}</button>
-          <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>נשמר כקובץ M1000 בשלוחה הראשית</span>
-        </div>
+        <Empty icon="🎙️" text="הודעת התפריט היא קובץ מוקלט (בקו הראשי ובכל המערכות), ולא משתנה מהאתר. להחלפה - שולחים קובץ חדש לבניית המערכת." />
       </div>
     </>
   );

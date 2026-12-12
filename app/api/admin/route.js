@@ -302,7 +302,8 @@ async function handle(request, ctx, internal = false) {
       const { regenAll } = await import('../../../lib/voice.js');
       return json(await regenAll({ budgetMs: 45000, before: before || null }));
     }
-    if (path === 'menu/publish' && method === 'POST') {
+    if (path === 'menu/publish' && method === 'POST') return json({ ok: false, error: 'הודעת התפריט היא קובץ מוקלט, ואי אפשר להחליף אותה מהאתר' }, 403);
+    if (path === 'menu/publish-disabled' && method === 'POST') {
       const s = await getSettings();
       const text = (await body(request)).text || s['menu.text'];
       if (!text) return json({ ok: false, error: 'אין טקסט לתפריט' }, 400);
