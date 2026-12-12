@@ -17,6 +17,7 @@ import { warmVoting } from '../../../lib/voting-voice.js';
 import { bg } from '../../../lib/bg.js';
 import { geminiKeyCount, groqKeyCount, diagnose } from '../../../lib/ai.js';
 import { listSystems, setSystemStatus, deleteSystem, systemsMonitor, checkSystem, checkAllSystems, refreshAllSystems, renewSystemAddress } from '../../../lib/systems.js';
+import { hasDb as dbOn, sql } from '../../../lib/db.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -103,6 +104,37 @@ async function handle(request, ctx, internal = false) {
       return json({ ok: true });
     }
     if (path === 'systems/monitor' && method === 'GET') return json(await systemsMonitor());
+    if (path === 'systems/live' && method === 'GET') {
+      const { systemLive } = await import('../../../lib/systems.js');
+      return json(await systemLive(String(new URL(request.url).searchParams.get('did') || '')));
+    }
+    if (path === 'systems/refresh' && method === 'POST') {
+      const { did } = await body(request);
+      const { refreshSystem } = await import('../../../lib/systems.js');
+      const baseUrl = process.env.PUBLIC_BASE_URL || new URL(request.url).origin;
+      return json(await refreshSystem(String(did), { baseUrl, speakMenu: speakToPath }));
+    }
+    if (path === 'systems/services' && method === 'POST') {
+      const { did, off } = await body(request);
+      const { setSystemServices } = await import('../../../lib/systems.js');
+      return json({ ok: true, off: await setSystemServices(String(did), Array.isArray(off) ? off : []) });
+    }
+    if (path === 'systems/note' && method === 'POST') {
+      const { did, note } = await body(request);
+      const { setSystemNote } = await import('../../../lib/systems.js');
+      await setSystemNote(String(did), note);
+      return json({ ok: true });
+    }
+    // הודעה לבעל המערכת: בוטי יגיד לו אותה בשיחה הבאה שלו
+    if (path === 'systems/message-owner' && method === 'POST') {
+      const { did, text } = await body(request);
+      const [s] = await sql`select owner_phone from systems where did = ${String(did)}`;
+      if (!s?.owner_phone) return json({ error: 'לבעל המערכת אין מספר מזוהה' }, 400);
+      if (!String(text || '').trim()) return json({ error: 'חסר טקסט' }, 400);
+      const { addNotice } = await import('../../../lib/notices.js');
+      const r = await addNotice({ kind: 'say', target: s.owner_phone, text: String(text).trim(), once: true, label: `לבעל מערכת ${did}` });
+      return json({ ok: true, id: r.id, phone: s.owner_phone });
+    }
     if (path === 'systems/check' && method === 'POST') {
       const { did } = await body(request);
       return json(did ? await checkSystem(String(did)) : { results: await checkAllSystems({ limit: 40 }) });
@@ -186,7 +218,42 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'cleanup' && method === 'GET') return json({ last: (await getSettings())['cleanup.last'] || null });
     if (path === 'cleanup/run' && method === 'POST') return json({ report: await runCleanup() });
-    if (path === 'errors' && method === 'GET') return json({ errors: await recentErrors() });
+    if (path === 'errors' && method === 'GET') {
+      // יומן הסינון בנפרד, כדי ששגיאות רבות לא ידחקו אותו החוצה
+      const fl = await sql`select source, message, created_at from error_log where source in ('filter', 'filter-ok') order by created_at desc limit 300`.catch(() => []);
+      const rest = (await recentErrors()).filter((x) => !['filter', 'filter-ok'].includes(x.source));
+      return json({ errors: [...rest, ...fl] });
+    }
+    // "חסימה שגויה": השאלה נכנסת לרשימת הדוגמאות המותרות, והפסילה של המתקשר מהיום מתבטלת
+    if (path === 'filter/allow' && method === 'GET') {
+      const st = await getSettings();
+      return json({ allow: Array.isArray(st['bot.filterAllow']) ? st['bot.filterAllow'] : [] });
+    }
+    if (path === 'filter/allow' && method === 'POST') {
+      const { message, text: t0, remove } = await body(request);
+      const st = await getSettings();
+      let list = Array.isArray(st['bot.filterAllow']) ? st['bot.filterAllow'] : [];
+      if (remove != null) {
+        list = list.filter((x) => x !== remove);
+        await setSettings({ 'bot.filterAllow': list });
+        return json({ ok: true, allow: list });
+      }
+      const parts = String(message || '').split(' · ');
+      const pi = parts.findIndex((x) => /^(0\d{8,9}|hidden.*|\d{9,12})$/.test(x.trim()));
+      const phone = pi >= 0 ? parts[pi].trim() : '';
+      const q = String(t0 || (pi >= 0 ? parts.slice(pi + 1).join(' · ') : parts.slice(-1)[0]) || '').trim().slice(0, 160);
+      if (!q) return json({ error: 'לא נמצאה שאלה ברשומה' }, 400);
+      list = [...list.filter((x) => x !== q), q].slice(-40);
+      await setSettings({ 'bot.filterAllow': list });
+      let unstruck = false;
+      if (/^0\d{8,9}$/.test(phone) && !/בלי פסילה/.test(message)) {
+        const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+        const r = await sql`update filter_strikes set n = greatest(n - 1, 0) where phone = ${phone} and day = ${day} returning n`.catch(() => []);
+        unstruck = r.length > 0;
+      }
+      await logError('filter-ok', `סומן כחסימה שגויה באתר · ${phone || 'לא ידוע'} · ${q}`);
+      return json({ ok: true, q, phone, unstruck, allow: list });
+    }
     // קו השירים: מתווך לשרת של קו השירים. המפתח נשאר בשרת (SONGS_API_KEY) ולא מגיע לדפדפן.
     // רק נתיבים מוגדרים: סיכום, מספרים מורשים (צפייה ועריכה) וספריית השירים
     if (path.startsWith('songs/')) {

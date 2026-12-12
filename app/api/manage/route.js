@@ -12,8 +12,17 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const ASK_PHONE = 'ניהול משתמש. הקישו את מספר הטלפון, ובסיום הקישו סולמית.';
+const TOP = 'שלוחת הניהול. לניהול משתמש, הקישו 1. לניהול המערכות שחוברו, הקישו 2.';
+const SYS_TOP = 'לשמיעת המערכות הפעילות ביותר, הקישו 1. למערכות עם תקלה, הקישו 2. לניהול מערכת מסוימת, הקישו 3. ' +
+  'לבדיקת תקינות של כל המערכות, הקישו 4. לבקשה בדיבור על המערכות, הקישו 8. לניהול משתמש, הקישו 9.';
+const ASK_SYS = 'הקישו את מספר המערכת, או את מספר הטלפון של בעל המערכת, ובסיום הקישו סולמית.';
+const SYS_MENU = 'לפרטים המלאים, הקישו 1. לבדיקת תקינות עכשיו, הקישו 2. להשבתה או הפעלה של המערכת, הקישו 3. ' +
+  'להפעלה או כיבוי של שירות במערכת, הקישו 4. לעדכון התפריט והשלוחות, הקישו 5. לכתובת חדשה, הקישו 6. ' +
+  'לניהול בעל המערכת כמשתמש, הקישו 7. לבקשה בדיבור על המערכת, הקישו 8. למערכת אחרת, הקישו 9. לתפריט המערכות, הקישו 0.';
+const SVC_ASK = 'בחרו שירות: לבוטי הקישו 1, לחדשות 2, לתחבורה 3, לחנויות ועסקים 4, לתרגומון 5.';
+const SVC_KEYS = { 1: 'yemot', 2: 'news', 3: 'transit', 4: 'search', 5: 'translate' };
 const MENU = 'לפרטים המלאים, הקישו 1. לשאלות האחרונות, הקישו 2. להשבתה או הפעלה, הקישו 3. לקביעת מכסה יומית, הקישו 4. ' +
-  'לאיפוס הפסילות של היום, הקישו 5. לפטור מסינון או החזרתו, הקישו 6. לבקשה בדיבור, הקישו 8. למספר אחר, הקישו 9.';
+  'לאיפוס הפסילות של היום, הקישו 5. לפטור מסינון או החזרתו, הקישו 6. לבקשה בדיבור, הקישו 8. למספר אחר, הקישו 9. לתפריט הניהול הראשי, הקישו 0.';
 
 async function handle(request) {
   const p = await readParams(request);
@@ -45,7 +54,123 @@ async function handle(request) {
       await saveState(key, { ...st, stage: 'menu' });
       return reply(digitsRead([...pre, await fixed(MENU)], next, { min: 1, max: 1, secWait: 15 }));
     };
-    if (!n || !st) return askPhone();
+    const top = async (pre = []) => {
+      await saveState(key, { stage: 'top' });
+      return reply(digitsRead([...pre, await fixed(TOP)], next, { min: 1, max: 1, secWait: 15 }));
+    };
+    const sysTop = async (pre = []) => {
+      await saveState(key, { stage: 'systop' });
+      return reply(digitsRead([...pre, await fixed(SYS_TOP)], next, { min: 1, max: 1, secWait: 15 }));
+    };
+    const askSys = async (pre = []) => {
+      await saveState(key, { stage: 'sysask' });
+      return reply(digitsRead([...pre, await fixed(ASK_SYS)], next, { min: 7, max: 12, secWait: 20 }));
+    };
+    const sysMenu = async (did, pre = []) => {
+      await saveState(key, { stage: 'sysmenu', did });
+      return reply(digitsRead([...pre, await fixed(SYS_MENU)], next, { min: 1, max: 1, secWait: 15 }));
+    };
+    if (!n || !st) return top();
+
+    // ---------- תפריט פתיחה ----------
+    if (st.stage === 'top') {
+      if (input === '1') return askPhone();
+      if (input === '2') {
+        const { systemsMonitor } = await import('../../../lib/systems.js');
+        const { totals: t } = await systemsMonitor();
+        return sysTop([await dyn(`יש ${t.systems} מערכות. ${t.active} מהן היו פעילות השבוע. היום היו ${t.today} שיחות בכל המערכות, והשבוע ${t.week}. ` +
+          (t.problems ? `${t.problems} מערכות עם תקלה.` : 'אין מערכות עם תקלה.'))]);
+      }
+      return reply(`id_list_message=${await fixed('להתראות.')}&go_to_folder=/`);
+    }
+
+    // ---------- ניהול מערכות ----------
+    if (st.stage === 'systop') {
+      const { systemsMonitor, checkAllSystems } = await import('../../../lib/systems.js');
+      if (input === '1' || input === '2') {
+        const { systems } = await systemsMonitor();
+        const prob = (x) => x.status === 'active' && (x.health === 'bad' || x.errors24h >= 3 || x.last_error);
+        const list = input === '1'
+          ? [...systems].filter((x) => x.status === 'active').sort((a, b) => (b.week || 0) - (a.week || 0)).slice(0, 5)
+          : systems.filter(prob).slice(0, 5);
+        const text = !list.length ? (input === '1' ? 'אין מערכות פעילות.' : 'אין מערכות עם תקלה.')
+          : list.map((x) => `מערכת ${spell(x.did)}, של ${x.owner_name || 'ללא שם'}: ` +
+              (input === '1' ? `${x.week || 0} שיחות השבוע, ${x.callersWeek || 0} מתקשרים.` : `${x.health_detail && x.health === 'bad' ? x.health_detail : x.last_error ? 'שגיאה בהקמה' : x.errors24h + ' שגיאות היום'}.`)).join(' ');
+        return sysTop([await dyn(text)]);
+      }
+      if (input === '3') return askSys();
+      if (input === '4') {
+        const res = await checkAllSystems({ limit: 25 });
+        const bad = res.filter((r) => r.health === 'bad').length, warn = res.filter((r) => r.health === 'warn').length;
+        return sysTop([await dyn(`נבדקו ${res.length} מערכות. ${bad ? bad + ' עם תקלה. ' : ''}${warn ? warn + ' דורשות בדיקה. ' : ''}${!bad && !warn ? 'כולן תקינות.' : ''}`)]);
+      }
+      if (input === '8') {
+        await saveState(key, { stage: 'sysvoice' });
+        return reply(recordRead([await fixed('אמרו מה לבדוק או לעשות במערכות, ובסיום הקישו סולמית.')], next));
+      }
+      if (input === '9') return askPhone();
+      return reply(`id_list_message=${await fixed('להתראות.')}&go_to_folder=/`);
+    }
+    if (st.stage === 'sysask') {
+      if (!input || input === 'None') return sysTop();
+      const { findSystem } = await import('../../../lib/systems.js');
+      const did = await findSystem(input);
+      if (!did) return askSys([await fixed('לא מצאתי מערכת כזו.')]);
+      return sysMenu(did, [await dyn(await sysSummary(did, true))]);
+    }
+    if (st.stage === 'syssvc') {
+      const route = SVC_KEYS[input];
+      if (!route) return sysMenu(st.did);
+      const { systemDetail } = await import('../../../lib/systems.js');
+      const x = await systemDetail(st.did);
+      const isOff = (x?.services_off || []).includes(route);
+      return confirm({ ...st, stage: 'sysmenu' }, 'system_service', { q: st.did, service: route, on: isOff });
+    }
+    if (st.stage === 'sysvoice' || st.stage === 'sysvoice1') {
+      if (!input || input === 'None') return st.stage === 'sysvoice1' ? sysMenu(st.did) : sysTop();
+      const audio = await downloadRecording(input, p.ApiExtension);
+      const text = (await transcribe(audio)).text?.trim() || '';
+      if (!text) return st.stage === 'sysvoice1' ? sysMenu(st.did, [await fixed('לא שמעתי.')]) : sysTop([await fixed('לא שמעתי.')]);
+      const r = await adminTurn({ transcript: (st.did ? `(מדובר על המערכת ${st.did}) ` : '') + text, callId, phone: me });
+      await saveState(key, { ...st });
+      return reply(recordRead([await dyn(r?.text || 'לא הבנתי את הבקשה.'),
+        await fixed('לבקשה נוספת דברו אחרי הצליל. לחזרה לתפריט, הקישו סולמית בלי לדבר.')], next));
+    }
+    if (st.stage === 'sysmenu') {
+      const did = st.did;
+      switch (input) {
+        case '1': return sysMenu(did, [await dyn(await sysSummary(did, false))]);
+        case '2': {
+          const r = await TOOLS.system_check.run({ q: did });
+          return sysMenu(did, [await dyn(r.error ? `לא הצלחתי: ${r.error}.` : `${r.health === 'ok' ? 'המערכת תקינה' : r.health === 'warn' ? 'המערכת דורשת בדיקה' : 'יש תקלה במערכת'}. ${r.detail === 'הכול תקין' ? '' : r.detail}`)]);
+        }
+        case '3': {
+          const { systemDetail } = await import('../../../lib/systems.js');
+          const x = await systemDetail(did);
+          return confirm(st, 'system_status', { did, active: x?.status !== 'active' });
+        }
+        case '4':
+          await saveState(key, { ...st, stage: 'syssvc' });
+          return reply(digitsRead([await fixed(SVC_ASK)], next, { min: 1, max: 1, secWait: 15 }));
+        case '5': return confirm(st, 'system_refresh', { q: did });
+        case '6': return confirm(st, 'system_renew', { q: did });
+        case '7': {
+          const { systemDetail } = await import('../../../lib/systems.js');
+          const x = await systemDetail(did);
+          if (!x?.owner_phone) return sysMenu(did, [await fixed('לבעל המערכת אין מספר מזוהה.')]);
+          const info = await userInfo(x.owner_phone);
+          if (info.error) return sysMenu(did, [await dyn(`${info.error}.`)]);
+          st = { phone: info.phone };
+          return menu([await dyn(summary(info, true))]);
+        }
+        case '8':
+          await saveState(key, { ...st, stage: 'sysvoice1' });
+          return reply(recordRead([await fixed('אמרו מה לבדוק או לעשות במערכת הזו, ובסיום הקישו סולמית.')], next));
+        case '9': return askSys();
+        case '0': return sysTop();
+        default: return reply(`id_list_message=${await fixed('להתראות.')}&go_to_folder=/`);
+      }
+    }
 
     // ---------- הוקש מספר ----------
     if (st.stage === 'phone') {
@@ -59,11 +184,12 @@ async function handle(request) {
     const phone = st.phone;
     // ---------- אישור פעולה ----------
     if (st.stage === 'confirm') {
+      const back = (pre) => (st.did && !st.phone ? sysMenu(st.did, pre) : menu(pre));
       if (input === '1') {
         const res = await TOOLS[st.tool].run(st.args).catch((e) => ({ error: e.message }));
-        return menu([await dyn(res?.error ? `לא הצלחתי: ${res.error}.` : 'בוצע.')]);
+        return back([await dyn(res?.error ? `לא הצלחתי: ${res.error}.` : res?.say || 'בוצע.')]);
       }
-      return menu([await fixed('בוטל.')]);
+      return back([await fixed('בוטל.')]);
     }
     // ---------- מכסה ----------
     if (st.stage === 'limit') {
@@ -105,6 +231,7 @@ async function handle(request) {
         await saveState(key, { ...st, stage: 'voice' });
         return reply(recordRead([await fixed('אמרו מה לעשות או מה לבדוק על המשתמש הזה, ובסיום הקישו סולמית.')], next));
       case '9': return askPhone();
+      case '0': return top();
       default: return reply(`id_list_message=${await fixed('להתראות.')}&go_to_folder=/`);
     }
 
@@ -116,6 +243,23 @@ async function handle(request) {
     logError('manage', err);
     return reply(`id_list_message=${await fixed('סליחה, הייתה תקלה.')}&go_to_folder=/`);
   }
+}
+
+const spell = (d) => String(d).split('').join(' ');
+async function sysSummary(did, short) {
+  const { systemDetail, SERVICE_NAMES } = await import('../../../lib/systems.js');
+  const x = await systemDetail(did);
+  if (!x) return 'המערכת לא נמצאה.';
+  const HL = { ok: 'תקינה', warn: 'דורשת בדיקה', bad: 'עם תקלה' };
+  const base = `מערכת ${spell(x.did)}, של ${x.owner_name || 'ללא שם'}. ${x.status !== 'active' ? 'המערכת מושבתת. ' : ''}` +
+    `היום ${x.today} שיחות, השבוע ${x.week}, ומתחילת הדרך ${x.calls}. ${x.callersWeek || 0} מתקשרים שונים השבוע.`;
+  if (short) return base;
+  const svc = Object.entries(x.services || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SERVICE_NAMES[k] || k} ${v}`).join(', ');
+  const off = (x.services_off || []).map((k) => SERVICE_NAMES[k] || k).join(', ');
+  return base + ` ${x.health ? 'בבדיקה האחרונה המערכת ' + (HL[x.health] || 'לא נבדקה') + '. ' : ''}` +
+    `${x.health === 'bad' || x.health === 'warn' ? x.health_detail + '. ' : ''}${x.last_error ? 'יש שגיאה מההקמה. ' : ''}` +
+    `${svc ? 'השימוש השבוע: ' + svc + '. ' : ''}${off ? 'שירותים כבויים: ' + off + '. ' : ''}` +
+    `${x.owner_phone ? 'הטלפון של הבעלים ' + spell(x.owner_phone) + '. ' : ''}${x.last_seen ? '' : 'עוד לא היו שיחות. '}${x.note ? 'הערה: ' + x.note : ''}`;
 }
 
 function summary(i, short) {

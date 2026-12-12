@@ -1091,7 +1091,125 @@ function SystemsTab(props) {
   );
 }
 
-const SVC_NAMES = { yemot: 'בוטי', news: 'חדשות', transit: 'תחבורה', translate: 'תרגומון' };
+const SVC_NAMES = { yemot: 'בוטי', news: 'חדשות', transit: 'תחבורה', search: 'חנויות ועסקים', translate: 'תרגומון', setup: 'פתיחת מערכת', menu: 'תפריט' };
+const SYS_SERVICES = [['yemot', 'בוטי', 1], ['news', 'מהדורת חדשות', 2], ['transit', 'בוט התחבורה', 3], ['search', 'חנויות ועסקים', 4], ['translate', 'התרגומון', 5]];
+const SYS_SORTS = {
+  recent: ['שימוש אחרון', (a, b) => new Date(b.last_seen || 0) - new Date(a.last_seen || 0)],
+  week: ['הכי פעילות השבוע', (a, b) => (b.week || 0) - (a.week || 0)],
+  total: ['הכי הרבה שיחות', (a, b) => (b.calls || 0) - (a.calls || 0)],
+  callers: ['הכי הרבה מתקשרים', (a, b) => (b.callersWeek || 0) - (a.callersWeek || 0)],
+  newest: ['חדשות קודם', (a, b) => new Date(b.created_at) - new Date(a.created_at)],
+  errors: ['הכי הרבה שגיאות', (a, b) => (b.errors24h || 0) - (a.errors24h || 0) || (b.errorsWeek || 0) - (a.errorsWeek || 0)],
+};
+
+// פירוט מלא של מערכת אחת: בעלים, שימוש, שירותים, תקינות, מידע חי מימות, הערה ופעולות
+function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLabels, hl, hc }) {
+  const [pw, setPw] = useState(false);
+  const [live, setLive] = useState(null);
+  const [note, setNote] = useState(x.note || '');
+  const [msg, setMsg] = useState('');
+  const off = new Set(x.services_off || []);
+  const run = async (k, fn) => { setBusy(k + x.did); try { await fn(); } catch (e) { notify(e.message, 'err'); } setBusy(''); };
+  const loadLive = () => run('live', async () => setLive(await api(`systems/live?did=${x.did}`)));
+  const toggleSvc = (k) => run('svc', async () => {
+    const next = new Set(off); next.has(k) ? next.delete(k) : next.add(k);
+    await api('systems/services', { method: 'POST', body: { did: x.did, off: [...next] } });
+    notify(`${SVC_NAMES[k]} ${next.has(k) ? 'הושבת' : 'הופעל'} במערכת ${x.did}`); reload();
+  });
+  const svcTotal = Object.values(x.services || {}).reduce((a, v) => a + v, 0);
+  const box = { background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 14, padding: 14 };
+  const H = ({ children }) => <div style={{ fontWeight: 700, marginBottom: 8, fontSize: 13.5 }}>{children}</div>;
+  const KV = ({ k, v, c }) => <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '3px 0' }}><span className="mt">{k}</span><b style={{ color: c || 'var(--txt)', textAlign: 'left' }}>{v}</b></div>;
+  return (
+    <div style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 10 }}>
+      <div style={box}>
+        <H>👤 בעל המערכת</H>
+        <KV k="שם" v={x.owner_name || 'ללא שם'} />
+        <KV k="טלפון" v={x.owner_phone ? fmtPhone(x.owner_phone) : 'חסוי'} />
+        <KV k="שיחות שלו לבוטי" v={x.owner_calls ?? '—'} />
+        <KV k="שיחה אחרונה שלו" v={x.owner_last_call ? timeAgo(x.owner_last_call) : '—'} />
+        {x.owner_blocked && <KV k="מצב" v="מושבת בבוטי" c="var(--bad)" />}
+        {x.owner_phone && (
+          <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+            <input className="inp" style={{ flex: 1, padding: '7px 10px', fontSize: 13 }} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="הודעה שבוטי יגיד לו בשיחה הבאה" />
+            <button className="btn sm" disabled={!msg.trim() || !!busy} onClick={() => run('msg', async () => {
+              await api('systems/message-owner', { method: 'POST', body: { did: x.did, text: msg } }); notify('ההודעה תושמע לבעל המערכת בשיחה הבאה שלו'); setMsg('');
+            })}>{busy === 'msg' + x.did ? <span className="spin" /> : 'שליחה'}</button>
+          </div>)}
+      </div>
+      <div style={box}>
+        <H>📊 שימוש</H>
+        <KV k="שיחות היום / השבוע / סה״כ" v={`${x.today} / ${x.week} / ${x.calls}`} />
+        <KV k="מתקשרים שונים השבוע" v={x.callersWeek || 0} />
+        <KV k="מתקשרים שונים מאז ומעולם" v={x.callersTotal || 0} />
+        <KV k="שגיאות השבוע" v={x.errorsWeek || 0} c={x.errorsWeek ? 'var(--warn)' : undefined} />
+        <KV k="הוקמה" v={new Date(x.created_at).toLocaleDateString('he-IL')} />
+        <KV k="שימוש אחרון" v={x.last_seen ? timeAgo(x.last_seen) : 'עוד לא'} />
+        <div style={{ marginTop: 8 }}><MiniBars data={x.byDay || []} labels={dayLabels} every={3} /></div>
+      </div>
+      <div style={box}>
+        <H>🎛️ שירותים במערכת</H>
+        <div className="mt" style={{ fontSize: 12, marginBottom: 8 }}>כיבוי שירות משמיע למתקשרים במערכת הזו שהשירות לא פעיל כרגע. שאר המערכת ממשיכה לעבוד.</div>
+        {SYS_SERVICES.map(([k, l, ext]) => {
+          const n = x.services?.[k] || 0;
+          return (
+            <div key={k} className="swrow" style={{ marginBottom: 6 }}>
+              <div className="tx" style={{ flex: 1 }}><b>{ext} · {l}</b><span>{n} שיחות השבוע{svcTotal ? ` · ${Math.round((n / svcTotal) * 100)}%` : ''}</span>
+                <div className="meter" style={{ marginTop: 4 }}><i style={{ width: `${svcTotal ? (n / svcTotal) * 100 : 0}%` }} /></div></div>
+              <button className={`sw ${off.has(k) ? '' : 'on'}`} disabled={!!busy} onClick={() => toggleSvc(k)} />
+            </div>);
+        })}
+      </div>
+      <div style={box}>
+        <H>🩺 תקינות וכתובת</H>
+        <KV k="בדיקה אחרונה" v={<span style={{ color: hc }}>{hl}{x.health_at ? ` · ${timeAgo(x.health_at)}` : ''}</span>} />
+        <div className="mt" style={{ fontSize: 12.5, margin: '4px 0 8px' }}>{x.health_detail || 'עוד לא נבדקה'}</div>
+        {x.last_error && <div className="mt" style={{ color: 'var(--bad)', fontSize: 12.5, marginBottom: 8 }}>שגיאה בהקמה/עדכון: {x.last_error}</div>}
+        <div className="mt" style={{ fontSize: 12, direction: 'ltr', textAlign: 'right', fontFamily: 'monospace', wordBreak: 'break-all' }}>{x.host || x.worker_url || 'כתובת משותפת'}</div>
+        <div className="mt" style={{ fontSize: 12.5, marginTop: 6 }}>סיסמה: <span style={{ fontFamily: 'monospace' }}>{pw ? x.password : '••••'}</span> <a style={{ cursor: 'pointer', color: 'var(--a2)' }} onClick={() => setPw(!pw)}>{pw ? 'הסתר' : 'הצג'}</a></div>
+        {x.recentErrors?.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            {x.recentErrors.map((e, i) => (
+              <div key={i} className="mt" style={{ fontSize: 11, opacity: 0.85, wordBreak: 'break-word' }}>{timeAgo(e.created_at)} · [{e.source}] {String(e.message).split('\n')[0].slice(0, 140)}</div>))}
+          </div>)}
+      </div>
+      <div style={box}>
+        <H>📡 מידע חי מימות</H>
+        {!live ? (
+          <button className="btn ghost sm" disabled={!!busy} onClick={loadLive}>{busy === 'live' + x.did ? <span className="spin" /> : 'טעינת מידע מהמערכת'}</button>
+        ) : !live.ok ? <div className="mt" style={{ color: 'var(--bad)' }}>{live.error}</div> : (
+          <>
+            <KV k="שם במערכת ימות" v={live.name || '—'} />
+            <KV k="יחידות" v={live.units ?? '—'} />
+            {live.unitsExpire && <KV k="תוקף היחידות" v={live.unitsExpire} />}
+            <KV k="הודעת תפריט" v={live.menuFile || 'חסרה'} c={live.menuFile ? undefined : 'var(--bad)'} />
+            <KV k="שלוחות" v={live.extensions.join(' · ') || '—'} />
+            {live.extra.length > 0 && <div className="mt" style={{ fontSize: 12, marginTop: 4 }}>שלוחות שהבעלים הוסיף: {live.extra.join(', ')}</div>}
+            <a className="mt" style={{ cursor: 'pointer', color: 'var(--a2)', fontSize: 12 }} onClick={loadLive}>רענון</a>
+          </>)}
+      </div>
+      <div style={box}>
+        <H>📝 הערה לעצמך</H>
+        <textarea className="inp" rows={3} style={{ resize: 'vertical', fontSize: 13 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="למשל: ישיבה בבני ברק, ביקש תוספת שירות..." />
+        <button className="btn ghost sm" style={{ marginTop: 6 }} disabled={note === (x.note || '') || !!busy} onClick={() => run('note', async () => { await api('systems/note', { method: 'POST', body: { did: x.did, note } }); notify('ההערה נשמרה'); reload(); })}>שמירת הערה</button>
+      </div>
+      <div style={{ ...box, gridColumn: '1 / -1', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <button className="btn ghost sm" onClick={() => check(x.did)} disabled={!!busy}>{busy === x.did ? <span className="spin" /> : '🩺 בדיקת תקינות'}</button>
+        <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לכתוב מחדש את התפריט, הודעת התפריט והשלוחות במערכת ${x.did}?`) && run('refresh', async () => {
+          const r = await api('systems/refresh', { method: 'POST', body: { did: x.did } }); notify(r.warning ? 'עודכן, עם אזהרה: ' + r.warning : 'התפריט והשלוחות עודכנו'); reload();
+        })}>{busy === 'refresh' + x.did ? <span className="spin" /> : '🔄 עדכון תפריט ושלוחות'}</button>
+        <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לתת למערכת ${x.did} כתובת חדשה? הכתובת הנוכחית תפסיק לעבוד, והשלוחות יעודכנו לחדשה.`) && run('renew', async () => {
+          const r = await api('systems/renew', { method: 'POST', body: { did: x.did } }); notify('כתובת חדשה: ' + (r.url || '')); reload();
+        })}>{busy === 'renew' + x.did ? <span className="spin" /> : '🔗 כתובת חדשה'}</button>
+        <button className="btn ghost sm" onClick={() => act('systems/status', { did: x.did, status: x.status === 'active' ? 'disabled' : 'active' }, x.status === 'active' ? 'המערכת הושבתה' : 'המערכת הופעלה')}>
+          {x.status === 'active' ? '⏸ השבתת המערכת' : '▶ הפעלת המערכת'}
+        </button>
+        <span style={{ flex: 1 }} />
+        <button className="btn danger sm" onClick={() => confirm(`למחוק את המערכת ${x.did} מהרשימה? השלוחות שלה יפסיקו לעבוד.`) && act('systems/delete', { did: x.did }, 'המערכת נמחקה')}>מחיקה</button>
+      </div>
+    </div>
+  );
+}
 const HEALTH = {
   ok: ['תקינה', 'var(--ok)'],
   warn: ['לבדיקה', 'var(--warn)'],
@@ -1105,6 +1223,7 @@ function Systems({ api, notify }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [busy, setBusy] = useState('');
+  const [sort, setSort] = useState('recent');
   const act = async (path, body, msg) => {
     try { await api(path, { method: 'POST', body }); notify(msg); reload(); } catch (e) { notify(e.message, 'err'); }
   };
@@ -1121,8 +1240,9 @@ function Systems({ api, notify }) {
   const problem = (x) => x.status === 'active' && (x.health === 'bad' || x.errors24h >= 3 || x.last_error);
   const all = d?.systems || [];
   const list = all
-    .filter((x) => !q || `${x.did} ${x.owner_name} ${x.owner_phone}`.includes(q.trim()))
-    .filter((x) => filter === 'all' || (filter === 'problems' ? problem(x) : filter === 'active' ? x.status === 'active' && recent(x) : filter === 'idle' ? x.status === 'active' && !recent(x) : x.status !== 'active'));
+    .filter((x) => !q || `${x.did} ${x.owner_name} ${x.owner_phone} ${x.note || ''}`.includes(q.trim()))
+    .filter((x) => filter === 'all' || (filter === 'problems' ? problem(x) : filter === 'active' ? x.status === 'active' && recent(x) : filter === 'idle' ? x.status === 'active' && !recent(x) : filter === 'partial' ? (x.services_off || []).length > 0 : x.status !== 'active'))
+    .sort(SYS_SORTS[sort]?.[1] || (() => 0));
   const t = d?.totals || {};
   const tiles = [
     ['מערכות', t.systems ?? 0, 'var(--a1)'],
@@ -1175,8 +1295,11 @@ function Systems({ api, notify }) {
           <CfAccounts api={api} />
           <div className="card glass">
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-              <input className="inp" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי מספר מערכת, שם או טלפון" />
-              <div className="vt-chips" style={{ margin: 0 }}>{[['all', 'הכול'], ['problems', 'עם תקלה'], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['off', 'מושבתות']].map(([k, l]) => (
+              <input className="inp" style={{ flex: 1, minWidth: 200 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי מספר מערכת, שם, טלפון או הערה" />
+              <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={sort} onChange={(e) => setSort(e.target.value)}>
+                {Object.entries(SYS_SORTS).map(([k, [l]]) => <option key={k} value={k}>מיון: {l}</option>)}
+              </select>
+              <div className="vt-chips" style={{ margin: 0 }}>{[['all', `הכול · ${all.length}`], ['problems', `עם תקלה · ${all.filter(problem).length}`], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['partial', 'שירות כבוי'], ['off', 'מושבתות']].map(([k, l]) => (
                 <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
               ))}</div>
             </div>
@@ -1195,60 +1318,18 @@ function Systems({ api, notify }) {
                             {x.status !== 'active' ? <span className="tag bad">מושבתת</span> : <span className="tag" style={{ color: hc, borderColor: hc }}>{hl}</span>}{' '}
                             {x.status === 'active' && !recent(x) && <span className="tag" style={{ opacity: 0.6 }}>לא פעילה השבוע</span>}
                             {x.errors24h > 0 && <span className="tag" style={{ color: 'var(--warn)' }}>{x.errors24h} שגיאות היום</span>}
+                            {(x.services_off || []).length > 0 && <span className="tag" style={{ opacity: 0.8 }}>כבוי: {x.services_off.map((k) => SVC_NAMES[k] || k).join(', ')}</span>}
                           </div>
                           <div className="mt">
                             {x.owner_name || 'ללא שם'} · {x.owner_phone ? fmtPhone(x.owner_phone) : 'מספר חסוי'} ·
-                            היום {x.today} · השבוע {x.week} · סה״כ {x.calls} שיחות ·
+                            היום {x.today} · השבוע {x.week} · סה״כ {x.calls} שיחות · {x.callersWeek || 0} מתקשרים השבוע ·
                             {x.last_seen ? ` שימוש אחרון ${timeAgo(x.last_seen)}` : ' עוד לא היו שיחות'}
                           </div>
+                          {x.note && <div className="mt" style={{ marginTop: 3, color: 'var(--a2)' }}>📝 {x.note.slice(0, 90)}</div>}
                         </div>
                         <div className="mt" style={{ whiteSpace: 'nowrap' }}>{isOpen ? '▲' : '▼'}</div>
                       </div>
-                      {isOpen && (
-                        <div style={{ width: '100%', paddingInlineStart: 52 }}>
-                          <div className="mt" style={{ marginBottom: 8 }}>
-                            בדיקת תקינות: <b style={{ color: hc }}>{hl}</b>{x.health_detail ? ` — ${x.health_detail}` : ''}
-                            {x.health_at ? ` (נבדקה ${timeAgo(x.health_at)})` : ''}
-                          </div>
-                          {x.last_error && <div className="mt" style={{ color: '#ff6b8b', marginBottom: 8 }}>שגיאה בהקמה: {x.last_error}</div>}
-                          <div className="mt" style={{ marginBottom: 8 }}>
-                            שירותים השבוע: {Object.keys(x.services || {}).length
-                              ? Object.entries(x.services).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${SVC_NAMES[k] || k} ${v}`).join(' · ')
-                              : 'אין שימוש'}
-                          </div>
-                          <MiniBars data={x.byDay || []} labels={dayLabels} every={2} />
-                          {x.recentErrors?.length > 0 && (
-                            <div style={{ marginTop: 10 }}>
-                              <div className="mt" style={{ marginBottom: 4 }}>שגיאות אחרונות:</div>
-                              {x.recentErrors.map((e, i) => (
-                                <div key={i} className="mt" style={{ fontFamily: 'monospace', fontSize: 11, direction: 'ltr', textAlign: 'left', opacity: 0.85 }}>
-                                  {new Date(e.created_at).toLocaleString('he-IL')} [{e.source}] {String(e.message).split('\n')[0]}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                          <div className="mt" style={{ marginBottom: 8, direction: 'ltr', textAlign: 'right' }}>
-                            כתובת: <span style={{ fontFamily: 'monospace' }}>{x.worker_url || 'כתובת משותפת'}</span>
-                          </div>
-                          <div className="mt" style={{ margin: '10px 0' }}>
-                            הוקמה {new Date(x.created_at).toLocaleDateString('he-IL')} · סיסמה: <span style={{ fontFamily: 'monospace' }}>{show[x.did] ? x.password : '••••'}</span>{' '}
-                            <a style={{ cursor: 'pointer', color: '#19d3ff' }} onClick={() => setShow((s) => ({ ...s, [x.did]: !s[x.did] }))}>{show[x.did] ? 'הסתר' : 'הצג'}</a>
-                          </div>
-                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            <button className="btn ghost sm" onClick={() => check(x.did)} disabled={!!busy}>{busy === x.did ? <span className="spin" /> : 'בדיקת תקינות'}</button>
-                            <button className="btn ghost sm" disabled={!!busy} onClick={async () => {
-                              if (!confirm(`לתת למערכת ${x.did} כתובת חדשה? הכתובת הנוכחית תפסיק לעבוד, והשלוחות יעודכנו לחדשה.`)) return;
-                              setBusy('renew' + x.did);
-                              try { const r = await api('systems/renew', { method: 'POST', body: { did: x.did } }); notify('כתובת חדשה: ' + (r.url || '')); reload(); } catch (e) { notify(e.message, 'err'); }
-                              setBusy('');
-                            }}>{busy === 'renew' + x.did ? <span className="spin" /> : 'כתובת חדשה'}</button>
-                            <button className="btn ghost sm" onClick={() => act('systems/status', { did: x.did, status: x.status === 'active' ? 'disabled' : 'active' }, x.status === 'active' ? 'המערכת הושבתה' : 'המערכת הופעלה')}>
-                              {x.status === 'active' ? 'השבתה' : 'הפעלה'}
-                            </button>
-                            <button className="btn danger sm" onClick={() => confirm(`למחוק את המערכת ${x.did} מהרשימה? השלוחות שלה יפסיקו לעבוד.`) && act('systems/delete', { did: x.did }, 'המערכת נמחקה')}>מחיקה</button>
-                          </div>
-                        </div>
-                      )}
+                      {isOpen && <SystemDetail x={x} api={api} notify={notify} reload={reload} busy={busy} setBusy={setBusy} check={check} act={act} dayLabels={dayLabels} hl={hl} hc={hc} />}
                     </div>
                   );
                 })}
@@ -2734,6 +2815,18 @@ function System({ api, notify, pulse }) {
   const [openE, setOpenE] = useState(null);
   const [fq, setFq] = useState('');
   const [view, setView] = useState('errors');
+  const [allowD, reloadA] = useLoad(() => api('filter/allow'), [api]);
+  const [marked, setMarked] = useState({});
+  const now0 = Date.now();
+  const markWrong = async (x, i) => {
+    try {
+      const r = await api('filter/allow', { method: 'POST', body: { message: x.message } });
+      setMarked((m) => ({ ...m, [i]: true }));
+      notify(`נשמר: "${r.q.slice(0, 40)}" — שאלות כאלה יעברו מעכשיו${r.unstruck ? ', והפסילה של היום בוטלה' : ''}`);
+      reloadA();
+    } catch (ex) { notify(ex.message, 'err'); }
+  };
+  const unAllow = async (q) => { try { await api('filter/allow', { method: 'POST', body: { remove: q } }); notify('הוסר מהרשימה'); reloadA(); } catch (ex) { notify(ex.message, 'err'); } };
   const runClean = async () => {
     setCleaning(true);
     try { await api('cleanup/run', { method: 'POST' }); notify('הניקוי הסתיים'); reloadC(); } catch (ex) { notify(ex.message, 'err'); }
@@ -2744,9 +2837,11 @@ function System({ api, notify, pulse }) {
     try { await api('errors', { method: 'DELETE' }); notify('היומן נוקה'); reloadE(); } catch (ex) { notify(ex.message, 'err'); }
   };
   const catOf = (x) => x.source.split(':')[0];
-  const NOT_ERR = new Set(['filter', 'reminder-sent']);
+  const NOT_ERR = new Set(['filter', 'filter-ok', 'reminder-sent']);
   const errs = (e?.errors || []).filter((x) => !NOT_ERR.has(catOf(x)));
-  const fl = (e?.errors || []).filter((x) => catOf(x) === 'filter');
+  const flAll = (e?.errors || []).filter((x) => catOf(x) === 'filter' || catOf(x) === 'filter-ok').sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const fl = flAll.filter((x) => catOf(x) === 'filter');
+  const freed24 = flAll.filter((x) => catOf(x) === 'filter-ok' && now0 - new Date(x.created_at) < 864e5).length;
   const now = Date.now();
   const e24 = errs.filter((x) => now - new Date(x.created_at) < 864e5);
   const cats = {};
@@ -2770,7 +2865,7 @@ function System({ api, notify, pulse }) {
   const fl24 = fl.filter((x) => now - new Date(x.created_at) < 864e5);
   const flHours = Array(24).fill(0);
   fl24.forEach((x) => { const h = Math.floor((now - new Date(x.created_at)) / 36e5); if (h < 24) flHours[23 - h]++; });
-  const flShown = fl.filter((x) => !fq || x.message.includes(fq));
+  const flShown = flAll.filter((x) => !fq || x.message.includes(fq));
   const flPeople = new Set(fl24.map((x) => (x.message.match(/0\d{8,9}/) || [''])[0]).filter(Boolean)).size;
   return (
     <>
@@ -2778,10 +2873,26 @@ function System({ api, notify, pulse }) {
       <div className="vt-tabs">{[['errors', `⚠️ תקלות במערכת${e ? ` · ${errs.filter((x) => now - new Date(x.created_at) < 864e5).length}` : ''}`], ['filter', `🛡️ סינון תכנים${e ? ` · ${fl24.length}` : ''}`]].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div>
       {view === 'filter' ? (
         <>
-          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
+          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
             <div className="kp glass"><div className="kh">נחסמו ב-24 שעות</div><div className="kv"><CountUp v={fl24.length} /></div><div className="kd">שאלות או תשובות שלא עברו</div></div>
+            <div className="kp glass"><div className="kh">שוחררו ב-24 שעות</div><div className="kv" style={{ color: 'var(--ok)' }}><CountUp v={freed24} /></div><div className="kd">חוות דעת שנייה / ניסיון חוזר הצילו אותן</div></div>
             <div className="kp glass"><div className="kh">מתקשרים שנחסמו</div><div className="kv"><CountUp v={flPeople} /></div><div className="kd">ביממה האחרונה</div></div>
-            <div className="kp glass"><div className="kh">סה״כ ביומן</div><div className="kv"><CountUp v={fl.length} /></div><div className="kd">זה לא נחשב תקלה — הסינון עובד כמו שצריך</div></div>
+            <div className="kp glass"><div className="kh">מאושרות ידנית</div><div className="kv"><CountUp v={(allowD?.allow || []).length} /></div><div className="kd">שאלות שסימנת כחסימה שגויה</div></div>
+          </div>
+          <div className="card glass" style={{ marginBottom: 16 }}>
+            <div className="ch"><div><h3>🧠 איך הסינון נמנע מטעויות</h3><p>שלוש שכבות הגנה מפני חסימה של שאלה תמימה</p></div></div>
+            <div className="mt" style={{ lineHeight: 1.9 }}>
+              1. <b>חוות דעת שנייה</b> — כשהבדיקה החכמה רוצה לחסום, מסווג אחר בודק שוב. חוסמים רק אם שניהם מסכימים.<br />
+              2. <b>ניסיון חוזר</b> — אם ה-AI סירב לענות אבל הבדיקה החכמה אישרה את השאלה, בוטי מנסה לענות שוב.<br />
+              3. <b>חסימה שגויה</b> — ביומן למטה, ליד כל חסימה יש כפתור. השאלה נשמרת כדוגמה מותרת (עד 40), שאלות דומות יעברו מעכשיו, והפסילה של המתקשר מהיום מתבטלת.
+            </div>
+            {(allowD?.allow || []).length > 0 && (
+              <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {[...allowD.allow].reverse().map((q) => (
+                  <span key={q} className="tag" style={{ color: 'var(--ok)', borderColor: 'var(--ok)', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    ✓ {q.slice(0, 60)}<a style={{ cursor: 'pointer', opacity: 0.7 }} title="הסרה מהרשימה" onClick={() => confirm('להסיר מרשימת השאלות המאושרות?') && unAllow(q)}>✕</a>
+                  </span>))}
+              </div>)}
           </div>
           <div className="card glass" style={{ marginBottom: 16 }}>
             <div className="ch"><div><h3>חסימות לפי שעה</h3><p>24 השעות האחרונות · הימני = עכשיו</p></div></div>
@@ -2793,12 +2904,18 @@ function System({ api, notify, pulse }) {
             {errE ? <Empty text={errE} /> : !e ? <Loading /> : !flShown.length ? <Empty icon="🛡️" text="אין חסימות" /> : (
               <div className="rows" style={{ maxHeight: 560, overflowY: 'auto' }}>
                 {flShown.map((x, i) => (
-                  <div className="row" key={i} style={{ alignItems: 'flex-start', cursor: 'pointer' }} onClick={() => setOpenE(openE === 'f' + i ? null : 'f' + i)}>
-                    <span className="tag warn" style={{ flex: '0 0 auto' }}>{x.message.startsWith('בדיקה חכמה') ? 'בדיקה חכמה' : 'מילה חסומה'}</span>
+                  <div className="row" key={i} style={{ alignItems: 'flex-start', cursor: 'pointer', opacity: marked[i] ? 0.55 : 1 }} onClick={() => setOpenE(openE === 'f' + i ? null : 'f' + i)}>
+                    {catOf(x) === 'filter-ok'
+                      ? <span className="tag" style={{ flex: '0 0 auto', color: 'var(--ok)', borderColor: 'var(--ok)' }}>✓ שוחרר</span>
+                      : <span className="tag warn" style={{ flex: '0 0 auto' }}>{x.message.startsWith('בדיקה חכמה') ? 'בדיקה חכמה' : x.message.startsWith('ה-AI סירב') ? 'ה-AI סירב' : x.message.includes('תשובה נחסמה') ? 'תשובה נחסמה' : 'מילה חסומה'}</span>}
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="mt" style={{ color: 'var(--txt)', fontSize: 13, wordBreak: 'break-word', whiteSpace: openE === 'f' + i ? 'pre-wrap' : 'normal' }}>{openE === 'f' + i ? x.message : x.message.split('\n')[0].slice(0, 180)}</div>
                       <div className="mt">{timeAgo(x.created_at)}</div>
                     </div>
+                    {catOf(x) === 'filter' && (
+                      <button className="btn ghost sm" style={{ flex: '0 0 auto' }} disabled={marked[i]} onClick={(ev) => { ev.stopPropagation(); markWrong(x, i); }}>
+                        {marked[i] ? '✓ סומן' : 'חסימה שגויה'}
+                      </button>)}
                   </div>
                 ))}
               </div>

@@ -4,7 +4,7 @@ import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 // Gemini מבין את ההקלטה ועונה -> ימות מקריאה את התשובה -> חוזר חלילה.
 
 import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../lib/db.js';
-import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate } from '../../../lib/ai.js';
+import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate, confirmBlock, filterAllowList } from '../../../lib/ai.js';
 import { say, callFileName, plainTts, stripLangTags } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
 import { filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
@@ -559,7 +559,9 @@ async function handle(request, { mode = '' } = {}) {
       if (badQ) return blockNow(`שאלה נחסמה במילה (${badQ})`);
     }
     // בדיקה חכמה של השאלה - במקביל להכנת התשובה, כדי לא להאריך את ההמתנה
-    const modQ = FLT.smart ? moderate(transcript).catch(() => ({ ok: null })) : null;
+    // חסימה רק אם גם מסווג שני מסכים (חוות דעת שנייה רצה רק כשהראשון רצה לחסום)
+    const modQ = FLT.smart ? moderate(transcript).then((q) => (q.ok === false && q.cat !== 'unclear' ? confirmBlock(transcript, q) : q)).catch(() => ({ ok: null })) : null;
+    const allowEx = FLT.on ? await filterAllowList().catch(() => []) : [];
     // השאלה מגיעה מתמלול אוטומטי של שיחת טלפון: מילים שנשמעות דומות מתחלפות ("תפני ערים" = אופני הרים)
     const LANG_RULE = '\nאפשר לדבר איתך גם באנגלית: מי שרוצה, אומר "דבר איתי באנגלית". אם מבקשים שפה אחרת (צרפתית, יידיש וכו׳): זו לא בקשה אסורה. הסבר בנעימות שבטלפון אתה מדבר רק בעברית ובאנגלית, ' +
       'ושלתרגום יש את התרגומון החכם בתפריט הראשי (הקישו חמש). אפשר גם לתת מילה או משפט קצר בשפה אחרת אם מבקשים, כשאתה כותב אותו באותיות עבריות כמו שהוא נשמע.' +
@@ -577,7 +579,7 @@ async function handle(request, { mode = '' } = {}) {
     const REM_RULE = '\nלעולם אל תאמר שקבעת תזכורת או צינתוק - אין לך יכולת כזו בתשובה. אם מבקשים תזכורת, אמור שאפשר לומר למשל: תזכיר לי בשעה חמש להתפלל.';
     const EN_RULE = '\n\nIMPORTANT: This caller chose to talk in English. Answer ONLY in English - natural, warm, spoken conversational English, short sentences, no lists or symbols. Never answer in Hebrew. ' +
       'The question came from automatic speech recognition of a phone call, so understand it by context.';
-    const BASE = SYSTEM_PROMPT + (EN ? '' : NIQQUD) + STT_RULE + (EN ? '' : LANG_RULE) + REM_RULE + (EN ? '' : SPEAK_RULE) + (FLT.on ? '\n' + filterRule(FLT.reply) : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
+    const BASE = SYSTEM_PROMPT + (EN ? '' : NIQQUD) + STT_RULE + (EN ? '' : LANG_RULE) + REM_RULE + (EN ? '' : SPEAK_RULE) + (FLT.on ? '\n' + filterRule(FLT.reply) + (allowEx.length ? '\nשאלות שמנהל הקו אישר במפורש שהן מותרות - על שאלות כאלה ענה כרגיל:\n' + allowEx.map((a) => '- ' + a).join('\n') : '') : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '') +
       (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '') + (EN ? EN_RULE : '');
     const searchOn = st['bot.search'] !== false;
@@ -590,8 +592,11 @@ async function handle(request, { mode = '' } = {}) {
           deadline
         );
     // תוצאת הבדיקה החכמה של השאלה (לפני חיפוש, כדי לא לחפש דברים אסורים)
+    let modOk = null;
     if (modQ) {
       const q = await modQ;
+      modOk = q.ok;
+      if (q.overturned) logError('filter-ok', `חסימה בוטלה בחוות דעת שנייה: ${q.overturned.cat} (${q.overturned.why}) [${q.overturned.by} ← ${q.by}] · ${phone} · ${transcript.slice(0, 200)}`);
       // "לא מובן" לא חוסמים: הבוט עצמו מבין לפי ההקשר, ומבקש לחזור רק אם באמת אי אפשר להבין
       if (q.ok === false && q.cat !== 'unclear') return blockNow(`בדיקה חכמה: ${q.cat} (${q.why}) [${q.by}]`, q.cat);
     }
@@ -630,6 +635,18 @@ async function handle(request, { mode = '' } = {}) {
         const a = await moderate(`שאלה: ${transcript}\nתשובה: ${answer}`).catch(() => ({ ok: null }));
         if (a.ok === false && !['unclear', 'media'].includes(a.cat)) { logError('filter', `תשובה נחסמה בבדיקה חכמה: ${a.cat} (${a.why}) · ${phone} · ${transcript.slice(0, 120)}`); answer = replyFor(a.cat, FLT); if (!SOFT_CATS.has(a.cat)) addStrike(phone); }
       }
+    }
+    // ה-AI סירב, אבל הבדיקה החכמה אישרה את השאלה: מנסים שוב פעם אחת, עם אישור מפורש שהשאלה מותרת
+    if (FLT.on && modOk === true && answer.includes(FLT.reply.slice(0, 20)) && Date.now() < deadline) {
+      try {
+        const again = await aiAnswer(
+          BASE + '\n\nהשאלה הבאה נבדקה ונמצאה מותרת ומתאימה לקהל החרדי. ענה עליה עניינית ובלשון נקייה, ואל תסרב.\n\n' + nowText(),
+          convo, Math.min(deadline + 3000, Date.now() + 8000));
+        if (again?.text && !again.text.includes(FLT.reply.slice(0, 20)) && !/^\W*SEARCH\W*$/i.test(again.text.trim())) {
+          logError('filter-ok', `ה-AI סירב, ונענה בניסיון שני כי הבדיקה החכמה אישרה · ${phone} · ${transcript.slice(0, 200)}`);
+          ({ text: answer, provider: aiBy } = again);
+        }
+      } catch {}
     }
     if (FLT.on && answer.includes(FLT.reply.slice(0, 20))) logError('filter', `ה-AI סירב · ${phone} · ${transcript.slice(0, 200)}`);
     console.log(`המתקשר אמר (${sttBy}):`, transcript, `| AI ענה (${aiBy}):`, answer);
