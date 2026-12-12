@@ -194,7 +194,7 @@ async function handle(request, ctx, internal = false) {
     if (path === 'ai/compare' && method === 'POST') {
       const { q } = await body(request);
       const { compareOne } = await import('../../../lib/ai.js');
-      const { SYSTEM_PROMPT } = await import('../../yemot/route.js');
+      const { SYSTEM_PROMPT } = await import('../yemot/route.js');
       return json(await compareOne(SYSTEM_PROMPT, String(q || '').slice(0, 400)));
     }
     if (path === 'notices/update' && method === 'POST') { const N = await import('../../../lib/notices.js'); const b = await body(request); return json(await N.updateNotice(b.id, b)); }
