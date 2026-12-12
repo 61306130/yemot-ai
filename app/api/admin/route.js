@@ -164,7 +164,11 @@ async function handle(request, ctx, internal = false) {
     if (path === 'users' && method === 'GET') {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');
-      if (phone) { const { nameHistory } = await import('../../../lib/names.js'); return json({ profile: { ...(await callerProfile(phone)), names: await nameHistory(phone).catch(() => []) } }); }
+      if (phone) {
+        const { nameHistory, nameBadOf } = await import('../../../lib/names.js');
+        const prof = await callerProfile(phone);
+        return json({ profile: prof && { ...prof, caller: { ...prof.caller, name_bad: await nameBadOf(phone).catch(() => false) }, names: await nameHistory(phone).catch(() => []) } });
+      }
       const { callerCounts } = await import('../../../lib/admin.js');
       return json({ users: await searchCallers(u.searchParams.get('q') || '', 60, u.searchParams.get('f') || 'all', u.searchParams.get('s') || 'recent'), counts: await callerCounts() });
     }
@@ -240,6 +244,12 @@ async function handle(request, ctx, internal = false) {
       const { compareOne } = await import('../../../lib/ai.js');
       const { SYSTEM_PROMPT } = await import('../yemot/route.js');
       return json(await compareOne(SYSTEM_PROMPT, String(q || '').slice(0, 400)));
+    }
+    if (path === 'users/name-bad' && method === 'POST') {
+      const b = await body(request);
+      const { markNameBad } = await import('../../../lib/names.js');
+      await markNameBad(String(b.phone || ''), b.on !== false);
+      return json({ ok: true });
     }
     if (path === 'notices/update' && method === 'POST') { const N = await import('../../../lib/notices.js'); const b = await body(request); return json(await N.updateNotice(b.id, b)); }
     if (path === 'notices') {

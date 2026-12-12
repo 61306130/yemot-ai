@@ -59,8 +59,9 @@ async function nameFlow(p, callId, phone) {
   const v = String(p[`nc${b}`] || '');
   if (v === '1' && st.name) {
     const { setCallerName } = await import('../../../lib/names.js');
-    await setCallerName(phone, st.name, st.mid ? 'self' : 'first').catch((e) => console.error('שמירת שם:', e));
+    await setCallerName(phone, st.name, st.mid ? 'self' : st.fix ? 'fix' : 'first').catch((e) => console.error('שמירת שם:', e));
     await saveState(key, { stage: 'done' });
+    if (st.fix) return start(`תודה, ${st.name}. השם עודכן. עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
     if (st.mid) return start(`מעולה, מעכשיו אקרא לכם ${st.name}. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
     const news = await greetingNotices(phone).catch(() => '');
     return start(`נעים מאוד, ${st.name}. מעכשיו אזכור אתכם. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
@@ -335,6 +336,11 @@ async function handle(request, { mode = '' } = {}) {
               'nm1'
             )
           );
+        }
+        // המנהל סימן שהשם לא תקין - מבקשים להקליט שם מלא ואמיתי (אותו תהליך כמו ברישום ראשון)
+        if (caller.name_bad && !phone.startsWith('hidden') && !SEARCH) {
+          await saveState(`name-${callId}`, { stage: 'name', tries: 1, fix: true });
+          return reply(recordAs([await say('שלום, כאן בוטי. בוטי זיהה שהשם שרשום אצלו אינו תקין. כדי שנוכל לפנות אליכם נכון, אמרו אחרי הצליל את השם הפרטי ושם המשפחה המלאים והאמיתיים שלכם, ובסיום הקישו סולמית.', { cache: true })], 'nm1'));
         }
         // פונים בשם הפרטי בלבד (המילה הראשונה של השם שנרשם)
         const first = String(caller.name || '').trim().split(/\s+/)[0] || '';

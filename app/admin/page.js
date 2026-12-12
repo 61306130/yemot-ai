@@ -1483,10 +1483,15 @@ function BotUsers({ api, notify }) {
                   <div><h3 style={{ fontSize: 20 }}>{c.name || 'ללא שם'}</h3><p style={{ direction: 'ltr', textAlign: 'right' }}>{fmtPhone(c.phone)}</p>
                     <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                       {c.blocked && <span className="tag bad">מושבת</span>}{c.is_admin && <span className="tag warn">מנהל</span>}{c.no_filter && <span className="tag">בלי סינון</span>}
+                      {c.name_bad && <span className="tag warn">ממתין להקלטת שם חדש</span>}
                       {new Date(c.first_call_at) > Date.now() - 7 * 864e5 && <span className="tag ok">חדש השבוע</span>}</div></div>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button className="btn ghost sm" onClick={rename}>עריכת שם</button>
+                  <button className={`btn sm ${c.name_bad ? '' : 'ghost'}`} title="בשיחה הבאה בוטי יבקש ממנו להקליט שם מלא ואמיתי" onClick={async () => {
+                    try { await api('users/name-bad', { method: 'POST', body: { phone: sel, on: !c.name_bad } }); notify(c.name_bad ? 'הסימון בוטל' : 'בשיחה הבאה הוא יתבקש להקליט שם חדש'); pick(sel); }
+                    catch (e) { notify(e.message, 'err'); }
+                  }}>{c.name_bad ? '✓ ביטול "שם לא תקין"' : 'שם לא תקין'}</button>
                   <button className={`btn sm ${c.blocked ? 'ghost' : 'danger'}`} onClick={async () => {
                     if (!c.blocked && !confirm('להשבית את המשתמש? הוא לא יוכל להשתמש באף שירות בקו (בוטי, חדשות, תחבורה, תרגומון וחיפוש).')) return;
                     try { await api('callers', { method: 'POST', body: { phone: sel, blocked: !c.blocked } }); notify(c.blocked ? 'המשתמש הופעל מחדש' : 'המשתמש הושבת'); pick(sel); }
@@ -1510,7 +1515,7 @@ function BotUsers({ api, notify }) {
                       <div key={i} style={{ position: 'relative', marginBottom: 8, padding: '8px 12px', borderRadius: 12, background: 'var(--panel2)' }}>
                         <span style={{ position: 'absolute', insetInlineStart: -19, top: 13, width: 10, height: 10, borderRadius: 9, background: i === 0 ? 'var(--a1)' : 'var(--muted)', boxShadow: '0 0 0 3px var(--bg)' }} />
                         <b>{h.name || '(ללא שם)'}</b>{i === 0 && <span className="tag ok" style={{ marginInlineStart: 6 }}>נוכחי</span>}
-                        <div className="mt">{({ first: 'רישום ראשון', self: 'המשתמש שינה בשיחה', admin: 'מנהל באתר', phone_admin: 'מנהל בטלפון', before: 'השם הקודם' })[h.source] || h.source}{h.source !== 'before' ? ` · ${fmtT(h.at)}` : ''}</div>
+                        <div className="mt">{({ first: 'רישום ראשון', self: 'המשתמש שינה בשיחה', fix: 'הקליט מחדש לבקשת המנהל', admin: 'מנהל באתר', phone_admin: 'מנהל בטלפון', before: 'השם הקודם' })[h.source] || h.source}{h.source !== 'before' ? ` · ${fmtT(h.at)}` : ''}</div>
                       </div>))}
                   </div>
                 </div>)}
