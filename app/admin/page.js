@@ -1499,8 +1499,49 @@ function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="vt-tabs">{[['users', 'משתמשים'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+    </>
+  );
+}
+
+// הודעות שהושארו להנהלה בשלוחה 0 (בכל המערכות). ההקלטות שמורות אצלנו בלבד
+function Inbox({ api, notify }) {
+  const [d, reload, err] = useLoad(() => api('inbox'), [api]);
+  const [f, setF] = useState('all');
+  const act = async (id, body, msg) => { try { await api('inbox/mark', { method: 'POST', body: { id, ...body } }); if (msg) notify(msg); reload(); } catch (e) { notify(e.message, 'err'); } };
+  const list = (d?.messages || []).filter((m) => f === 'all' || (f === 'new' ? !m.heard : m.heard));
+  const c = d?.counts || {};
+  return (
+    <>
+      <Head title="הודעות להנהלה" sub="מה שהמתקשרים השאירו בשלוחה 0, בקו הראשי ובכל המערכות. ההקלטה נמחקת מהמערכת שבה הושארה ונשמרת רק כאן" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
+      {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (
+        <div className="card glass">
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+            <div className="vt-chips" style={{ margin: 0 }}>{[['all', `הכול · ${c.total || 0}`], ['new', `חדשות · ${c.unheard || 0}`], ['heard', 'נשמעו']].map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}</button>)}</div>
+            <span className="mt" style={{ fontSize: 12 }}>אפשר לשמוע גם בטלפון: שלוחה 7 ← 4</span>
+          </div>
+          {!list.length ? <Empty icon="📨" text={f === 'new' ? 'אין הודעות חדשות' : 'עוד לא הושארו הודעות'} /> : (
+            <div className="rows">
+              {list.map((m) => (
+                <div key={m.id} className="row" style={{ alignItems: 'flex-start', opacity: m.heard ? 0.8 : 1 }}>
+                  <div className="av">{m.heard ? '📭' : '📬'}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="nm" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      {m.phone ? (m.name || 'ללא שם') : 'מספר חסוי'} {m.phone && <span className="mt" style={{ fontWeight: 400 }}>{fmtPhone(m.phone)}</span>}
+                      {!m.heard && <span className="tag" style={{ color: 'var(--a1)', borderColor: 'var(--a1)' }}>חדשה</span>}
+                    </div>
+                    <div className="mt">{m.system_did ? `📞 מערכת ${m.system_did}${m.system_owner ? ' · ' + m.system_owner : ''}` : '📞 הקו הראשי'} · {fmtT(m.created_at)} · {Math.round(m.seconds || 0)} שנ׳</div>
+                    {m.transcript && <div style={{ marginTop: 6, fontSize: 13.5, lineHeight: 1.6, wordBreak: 'break-word' }}>“{m.transcript}”</div>}
+                    <div style={{ maxWidth: 460 }}><RecPlay api={api} src={`inbox/audio?id=${m.id}`} label="🎧 השמעת ההודעה" /></div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <button className="btn ghost sm" onClick={() => act(m.id, { heard: !m.heard })}>{m.heard ? 'סמן כחדשה' : 'סמן כנשמעה'}</button>
+                    <button className="btn danger sm" onClick={() => confirm('למחוק את ההודעה לצמיתות?') && act(m.id, { remove: true }, 'ההודעה נמחקה')}>מחיקה</button>
+                  </div>
+                </div>))}
+            </div>)}
+        </div>)}
     </>
   );
 }

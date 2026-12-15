@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const ASK_PHONE = 'ניהול משתמש. הקישו את מספר הטלפון, ובסיום הקישו סולמית.';
-const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2.';
+const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2. להודעות שהושארו להנהלה, הקישו 4.';
+const INBOX_KEYS = 'להודעה הבאה, הקישו 1. לשמיעה חוזרת, הקישו 2. למחיקת ההודעה, הקישו 3. לניהול השולח, הקישו 7. לחזרה לתפריט, הקישו 0.';
 const SAY_NAME = 'אמרו את השם של המשתמש, ובסיום הקישו סולמית.';
 const SYS_TOP = 'לשמיעת המערכות הפעילות ביותר, הקישו 1. למערכות עם תקלה, הקישו 2. לניהול מערכת מסוימת, הקישו 3. ' +
   'לבדיקת תקינות של כל המערכות, הקישו 4. לבקשה בדיבור על המערכות, הקישו 8. לניהול משתמש, הקישו 9.';
@@ -107,8 +108,72 @@ async function handle(request) {
       return menu([await dyn(summary(info, true))]);
     }
 
+    // ---------- הודעות להנהלה (שלוחה 0 בכל המערכות) ----------
+    // הקובץ עולה זמנית לתיקייה חבויה בקו הראשי, ונמחק כשעוברים להודעה אחרת
+    const inboxPlay = async (list, i, pre = []) => {
+      const ib = await import('../../../lib/inbox.js');
+      const m = list[i];
+      if (!m) return top([...pre, await fixed('אין עוד הודעות.')]);
+      const wav = await ib.inboxWav(m.id);
+      const tmp = `/InboxPlay/m${m.id}-${Date.now() % 100000}`;
+      const form = new FormData();
+      form.append('token', process.env.YEMOT_TOKEN); form.append('path', `ivr2:${tmp}.wav`); form.append('convertAudio', '1');
+      form.append('file', new Blob([wav], { type: 'audio/wav' }), 'm.wav');
+      const up = await fetch('https://www.call2all.co.il/ym/api/UploadFile', { method: 'POST', body: form, signal: AbortSignal.timeout(20000) }).then((r) => r.json()).catch(() => ({}));
+      if (st.tmp) fetch(`https://www.call2all.co.il/ym/api/FileAction?token=${encodeURIComponent(process.env.YEMOT_TOKEN)}&action=delete&what0=${encodeURIComponent('ivr2:' + st.tmp + '.wav')}`).catch(() => {});
+      await ib.markInbox(m.id, true).catch(() => {});
+      const mins = Math.round((Date.now() - new Date(m.created_at)) / 60000);
+      const hrs = Math.round(mins / 60), days = Math.round(mins / 1440);
+      const ago = mins <= 1 ? 'לפני דקה' : mins < 60 ? `לפני ${mins} דקות` : hrs === 1 ? 'לפני שעה' : mins < 1440 ? `לפני ${hrs} שעות` : days === 1 ? 'אתמול' : `לפני ${days} ימים`;
+      const who = m.phone ? `${m.name || 'מתקשר ללא שם'}, מספר שמסתיים ב ${spell(m.phone.slice(-4))}` : 'מספר חסוי';
+      const via = m.system_did ? `דרך המערכת של ${m.system_owner || spell(m.system_did)}` : 'דרך הקו הראשי';
+      await saveState(key, { stage: 'inbox', ids: list.map((x) => x.id), i, tmp: up.responseStatus === 'OK' ? tmp : null });
+      const parts = [...pre, await dyn(`הודעה ${i + 1} מתוך ${list.length}${m.heard ? '' : ', חדשה'}. מאת ${who}, ${via}, ${ago}.`)];
+      if (up.responseStatus === 'OK') parts.push(`f-${tmp}`);
+      else parts.push(await fixed('לא הצלחתי להשמיע את ההקלטה.'));
+      parts.push(await fixed(INBOX_KEYS));
+      return reply(digitsRead(parts, next, { min: 1, max: 1, secWait: 15 }));
+    };
+    const inboxList = async () => {
+      const ib = await import('../../../lib/inbox.js');
+      const all = await ib.listInbox({ limit: 60 });
+      // קודם החדשות (מהוותיקה לחדשה), ואחריהן אלה שנשמעו
+      return [...all.filter((x) => !x.heard).reverse(), ...all.filter((x) => x.heard)];
+    };
+    if (st.stage === 'inbox') {
+      const ib = await import('../../../lib/inbox.js');
+      const list = await inboxList();
+      const ids = st.ids || [];
+      const curId = ids[st.i || 0];
+      const ordered = ids.map((id) => list.find((x) => x.id === id)).filter(Boolean);
+      const at = ordered.findIndex((x) => x.id === curId);
+      if (input === '1') return inboxPlay(ordered, at + 1);
+      if (input === '2') return inboxPlay(ordered, Math.max(0, at));
+      if (input === '3') {
+        await ib.deleteInbox(curId).catch(() => {});
+        const rest = ordered.filter((x) => x.id !== curId);
+        return inboxPlay(rest, Math.max(0, at), [await fixed('ההודעה נמחקה.')]);
+      }
+      if (input === '7') {
+        const m = ordered[at];
+        if (!m?.phone) return inboxPlay(ordered, Math.max(0, at), [await fixed('ההודעה הושארה ממספר חסוי.')]);
+        const info = await userInfo(m.phone);
+        if (info.error) return top([await dyn(`${info.error}.`)]);
+        st = { phone: info.phone };
+        return menu([await dyn(summary(info, true))]);
+      }
+      return top();
+    }
+
     // ---------- תפריט פתיחה ----------
     if (st.stage === 'top') {
+      if (input === '4') {
+        const ib = await import('../../../lib/inbox.js');
+        const list = await inboxList();
+        const c = await ib.inboxCounts();
+        if (!list.length) return top([await fixed('אין הודעות.')]);
+        return inboxPlay(list, 0, [await dyn(c.unheard ? `יש ${c.unheard} הודעות חדשות, ובסך הכול ${c.total} הודעות.` : `אין הודעות חדשות. יש ${c.total} הודעות שכבר נשמעו.`)]);
+      }
       if (input === '1') return askPhone();
       if (input === '3') return askName();
       if (input === '2') {

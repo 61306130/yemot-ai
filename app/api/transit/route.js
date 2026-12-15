@@ -9,7 +9,9 @@ import {
   loadTrip, saveTrip, deleteTrip, listPlaces, savePlace, geocode, planTrip, logSearch,
   buildSteps, nextArrival, arrivalText, hhmm,
 } from '../../../lib/transit.js';
-import { logError, getSettings } from '../../../lib/store.js';
+import { logError, getSettings, loadState, saveState } from '../../../lib/store.js';
+import { waitUntil } from '@vercel/functions';
+import { holdMusic } from '../../../lib/music.js';
 import { bg } from '../../../lib/bg.js';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +19,7 @@ export const maxDuration = 60;
 
 const ASK = 'לאן נוסעים? אמרו מאיפה לאיפה, למשל: מהתחנה המרכזית בירושלים לעזריאלי בתל אביב. ' +
   'אפשר גם לשמור מקום, למשל: תשמור את רחוב הרצל 5 בירושלים בתור בית. דברו אחרי הצליל, ובסיום הקישו סולמית.';
-const SEARCHING = 'רגע, אני מחפש מסלולים';
+const SEARCHING = 'מחפש מסלולים';
 const NAV_KEYS = 'לשמיעה חוזרת ועדכון, הקישו 2. לשלב הקודם, הקישו 3. לסיום, הקישו 9.';
 
 export async function GET(request) {
@@ -86,11 +88,34 @@ async function handle(request) {
       trip.rec = input;
       trip.pending = 'searching';
       await saveTrip(phone, trip);
-      return reply(tapRead([await fixed(SEARCHING)], next, 1));
+      // החיפוש מתחיל מיד ברקע, והמתקשר שומע "מחפש מסלולים" ומנגינה בזמן שהוא רץ
+      const jobKey = `tsearch:${callId}:${input}`;
+      await saveState(jobKey, { status: 'working', at: Date.now() });
+      const work = search(input, p.ApiExtension, phone)
+        .then((result) => saveState(jobKey, { status: 'done', result, at: Date.now() }))
+        .catch((e) => saveState(jobKey, { status: 'error', error: String(e?.message || e).slice(0, 200), at: Date.now() }));
+      waitUntil(work);
+      // תשובה מהירה (מקום שמור, לא הובן) - בלי מנגינה בכלל
+      const quick = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 1800))]);
+      if (quick) return reply(tapRead([await fixed(SEARCHING)], next, 1));
+      const music = await holdMusic().catch(() => null);
+      return reply(tapRead([await fixed(SEARCHING), ...(music ? [music] : [])], next, 1));
     }
 
     if (trip.pending === 'searching') {
-      const result = await search(trip.rec, p.ApiExtension, phone);
+      // מחכים לחיפוש שרץ ברקע: עד ~7 שניות, ואם עוד לא הסתיים - עוד סיבוב מנגינה
+      const jobKey = `tsearch:${callId}:${trip.rec}`;
+      let job = await loadState(jobKey).catch(() => null);
+      for (let i = 0; job?.status === 'working' && i < 14; i++) {
+        await new Promise((r) => setTimeout(r, 500));
+        job = await loadState(jobKey).catch(() => null);
+      }
+      let result;
+      if (job?.status === 'done') result = job.result;
+      else if (job?.status === 'working' && Date.now() - job.at < 40000) {
+        const music = await holdMusic().catch(() => null);
+        return reply(tapRead([music || 't-רק עוד רגע'], next, 1));
+      } else result = await search(trip.rec, p.ApiExtension, phone); // החיפוש ברקע נעצר - מחפשים כאן
       if (result.say) {
         // שמירת מקום / לא הובן - שואלים שוב
         trip = { pending: 'ask' };

@@ -7,7 +7,7 @@ import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../l
 import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate, confirmBlock, filterAllowList } from '../../../lib/ai.js';
 import { say, callFileName, plainTts, stripLangTags } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
-import { catHe, filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
+import { catHe, filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, lockedText, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
 import { codeGate, greetingNotices, promptNotices } from '../../../lib/notices.js';
 import { referralBonus, registerReferral, REF_BONUS } from '../../../lib/referrals.js';
@@ -247,6 +247,38 @@ async function downloadRecording(value, extension) {
   return buf;
 }
 
+// ---------- שלוחה 0: הודעות להנהלה ----------
+// ההקלטה נשמרת אצלנו ונמחקת מיד מהמערכת שבה הושארה (בעל המערכת לא יכול לשמוע אותה)
+async function inboxCall(p, sys) {
+  if (p.hangup === 'yes') return reply('');
+  const { INBOX_INTRO, INBOX_THANKS, inboxRecord, saveInboxMessage, setInboxTranscript } = await import('../../../lib/inbox.js');
+  const keys = Object.keys(p).filter((k) => /^b\d+$/.test(k)).map((k) => +k.slice(1));
+  const n = keys.length ? Math.max(...keys) : 0;
+  if (!n) return reply(inboxRecord(await say(INBOX_INTRO, { cache: true }), 'b1'));
+  const val = p[`b${n}`];
+  if (!val || val === 'None') return reply(`id_list_message=${await say('לא הושארה הודעה. להתראות.', { cache: true })}&go_to_folder=/`);
+  let path = String(val);
+  if (!path.includes('/')) path = `/${p.ApiExtension || '0'}/${path}`;
+  if (!/\.\w{2,4}$/.test(path)) path += '.wav';
+  try {
+    const wav = await downloadRecording(val, p.ApiExtension || '0');
+    const phone = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : null;
+    const id = await saveInboxMessage({ phone, did: sys?.did || null, wav });
+    const token = currentToken() || YEMOT_TOKEN;
+    // ברקע: מחיקה מהמערכת שבה הושארה, ותמלול (לאתר)
+    waitUntil((async () => {
+      await fetch(`https://www.call2all.co.il/ym/api/FileAction?token=${encodeURIComponent(token)}&action=delete&what0=${encodeURIComponent('ivr2:' + path.replace(/\/+/g, '/'))}`, { signal: AbortSignal.timeout(8000) }).catch(() => {});
+      const t = await transcribe(wav).catch(() => null);
+      if (t?.text) await setInboxTranscript(id, t.text).catch(() => {});
+    })());
+    return reply(`id_list_message=${await say(INBOX_THANKS, { cache: true })}&go_to_folder=/`);
+  } catch (e) {
+    logError('inbox', e);
+    if (n >= 2) return reply(`id_list_message=${await say('סליחה, ההודעה לא נקלטה. נסו שוב מאוחר יותר.', { cache: true })}&go_to_folder=/`);
+    return reply(inboxRecord(await say('סליחה, ההודעה לא נקלטה. נסו שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true }), `b${n + 1}`));
+  }
+}
+
 async function handle(request, { mode = '' } = {}) {
   const T0 = Date.now();
   // שלוחת "חיפוש בגוגל": אותו בוט, אבל כל שאלה הולכת לחיפוש, עם הודעות משלה
@@ -268,8 +300,10 @@ async function handle(request, { mode = '' } = {}) {
   const sys = await resolveSystem(p, request).catch(() => ({}));
   if (sys.denied) return reply(`id_list_message=t-${sys.denied.replace(/[.,]/g, ' ')}&go_to_folder=hangup`);
   enterSystem(sys);
-  trackEntry(p, request, sys, mode === 'search' ? 'search' : 'yemot');
+  trackEntry(p, request, sys, p.box === '1' ? 'inbox' : mode === 'search' ? 'search' : 'yemot');
   if (p.hangup !== 'yes' && (await isBlocked(p.ApiPhone))) return reply(BLOCKED_REPLY);
+  // שלוחה 0: הודעות להנהלה (באותו קישור, עם box=1)
+  if (p.box === '1') return inboxCall(p, sys);
 
   const callId = p.ApiCallId || 'unknown';
   // מזהים את המתקשר לפי מספר הטלפון (מספר חסוי - בלי זיכרון בין שיחות)
@@ -335,6 +369,15 @@ async function handle(request, { mode = '' } = {}) {
         await saveState(`name-${callId}`, { stage: 'name', tries: 1, fix: true, mid: true, n, expect: `nm${a0 + 1}` });
         return reply(recordAs([await say('רגע לפני שנמשיך: השם שרשום אצל בוטי אינו תקין. כדי להמשיך, אמרו אחרי הצליל את השם הפרטי ושם המשפחה המלאים והאמיתיים שלכם, ובסיום הקישו סולמית.', { cache: true })], `nm${a0 + 1}`));
       }
+    }
+  }
+
+  // נעילה בגלל פסילות סינון: מודיעים מיד בכניסה (ולפני כל שאלה), בלי לתת לשאול קודם
+  if (hasDb && !phone.startsWith('hidden') && (await strikesToday(phone)) >= STRIKES_PER_DAY) {
+    const stL = await getSettings().catch(() => ({}));
+    if (filterSettings(stL).on) {
+      const [rl] = await sql`select no_filter, is_admin from callers where phone = ${phone}`.catch(() => []);
+      if (!rl?.no_filter && !rl?.is_admin) return reply(`id_list_message=${await say(lockedText(), { cache: true })}&go_to_folder=/`);
     }
   }
 
@@ -508,7 +551,7 @@ async function handle(request, { mode = '' } = {}) {
     const T_ai = Date.now();
     const deadline = Date.now() + 14000; // זמן כולל לתשובה (AI), כדי שימות לא תנתק עם "שגיאה בשרת API"
     if (!transcript) {
-      return reply(recordRead(await say(EN ? 'I did not hear you. Please try again after the beep, and press pound when you are done.' : 'לא שמעתי. נסו לדבר שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
+      return reply(recordRead(await say(EN ? 'Sorry, I did not understand. Please say it again after the beep, and press pound when you are done.' : 'סליחה, לא הבנתי. אמרו את השאלה שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
     }
     // מעבר שפה: "דבר איתי באנגלית" / "Hebrew please"
     if (!SEARCH && hasDb) {
@@ -584,7 +627,7 @@ async function handle(request, { mode = '' } = {}) {
       const soft = SOFT_CATS.has(cat); // מדיה / לא מובן - בלי פסילה
       logError('filter', `${why}${soft ? ' (בלי פסילה)' : ''} · ${phone} · ${transcript.slice(0, 200)}`);
       const n2 = soft ? 0 : await addStrike(phone);
-      if (n2 >= STRIKES_PER_DAY) return reply(`id_list_message=${await say(LOCKED_REPLY, { cache: true })}&go_to_folder=/`);
+      if (n2 >= STRIKES_PER_DAY) return reply(`id_list_message=${await say(lockedText(), { cache: true })}&go_to_folder=/`);
       const msgs = await Promise.all([
         say(replyFor(cat, FLT), { cache: true }),
         n2 === STRIKES_PER_DAY - 1 && !phone.startsWith('hidden') ? say(WARN_REPLY, { cache: true }) : null,
@@ -596,7 +639,7 @@ async function handle(request, { mode = '' } = {}) {
     if (FLT.on) {
       // נעול להיום אחרי כמה ניסיונות
       if ((await strikesToday(phone)) >= STRIKES_PER_DAY) {
-        return reply(`id_list_message=${await say(LOCKED_REPLY, { cache: true })}&go_to_folder=/`);
+        return reply(`id_list_message=${await say(lockedText(), { cache: true })}&go_to_folder=/`);
       }
       // מילה חסומה - לא שולחים ל-AI בכלל
       const badQ = findBlocked(transcript, FLT.words);
@@ -614,7 +657,7 @@ async function handle(request, { mode = '' } = {}) {
     const STT_RULE = '\n\nחשוב: השאלה של המתקשר הגיעה מתמלול אוטומטי של שיחת טלפון, ולפעמים יש בה מילים שתומללו לא נכון כי הן נשמעות דומות למילה אחרת. ' +
       'למשל "תפני ערים" הוא "אופני הרים", "גבעת זהב" הוא כנראה "גבעת זאב", "להניק את המספר" הוא "לתת לי את המספר", "קוביון גרית" הוא "קוביה הונגרית". ' +
       'הבן לפי ההקשר מה המתקשר התכוון לומר, וענה על זה. אל תזכיר שהיה תמלול או טעות, ואל תתקן את המתקשר. ' +
-      'רק אם באמת אי אפשר להבין מה שאלו, בקש בקצרה שיחזרו על השאלה.';
+      'אם אי אפשר להבין מה שאלו (מילים מבולבלות בלי משמעות, משפט קטוע, או רק מילת נימוס כמו תודה), אל תנחש ואל תענה "בבקשה" או "תודה": אמור רק "סליחה, לא הבנתי, אפשר לחזור על השאלה?".';
     // תזכורות נקבעות רק במנגנון התזכורות (לפני ה-AI). אם הגיעה לכאן בקשת תזכורת - לא לטעון שנקבעה
     // סגנון דיבור (לא הקראה) ופנייה בלשון רבים: מנוע הקול קורא "לך" ו"אותך" לפעמים בלשון נקבה
     const SPEAK_RULE = '\nהתשובה שלך מושמעת בקול בטלפון, אז כתוב כמו שמדברים ולא כמו שכותבים: משפטים קצרים וטבעיים, עברית מדוברת ונעימה, בלי רשימות, סוגריים, כוכביות או כותרות. ' +
@@ -708,8 +751,11 @@ async function handle(request, { mode = '' } = {}) {
     const T_tts = Date.now();
     const left = Math.max(1500, 20000 - (T_tts - T0));
     let late = false;
+    // בוטי שאל שאלה (כן/לא, "רוצים שאפרט?"): בלי הודעה נפרדת אחרי התשובה. סיומת קצרה באותה הקראה ממש, ומיד צליל להקלטה
+    const asks = nextFor(answer) === REPLY_Q;
+    const spoken = asks ? `${String(answer).trim()} ${EN ? 'Answer after the beep, then press pound.' : 'ענו אחרי הצליל, ובסיום סולמית.'}` : answer;
     const [answerMsg, nextMsg] = await Promise.all([
-      Promise.race([say(answer, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8, ...vo }), new Promise((r) => setTimeout(() => { late = true; r(plainTts(answer)); }, left))]),
+      Promise.race([say(spoken, { name: callFileName(callId, n), rate: st['voice.answerRate'] ?? 8, ...vo }), new Promise((r) => setTimeout(() => { late = true; r(plainTts(spoken)); }, left))]),
       say(nextFor(answer), { cache: true, ...vo }),
     ]);
     // מעקב: תשובה שלא הוקראה בקול הנבחר - כמה זמן לקח כל שלב
@@ -717,7 +763,8 @@ async function handle(request, { mode = '' } = {}) {
       logError('voice-late', `${late ? 'הקול לא היה מוכן בזמן' : 'הקול נכשל'} · הורדה ${T_stt - T0}ms · תמלול ${T_ai - T_stt}ms · AI (${aiBy}) ${T_tts - T_ai}ms · קול ${Date.now() - T_tts}ms · ${answer.length} תווים`);
     }
     void nextMsg;
-    return reply(skipRead(answerMsg, n, nextFor(answer) === REPLY_Q));
+    if (asks) return reply(recordRead(answerMsg, n + 1));
+    return reply(skipRead(answerMsg, n, false));
   } catch (err) {
     if (err?.busy) {
       logError('ai-busy', err);
@@ -757,6 +804,9 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
       await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
     })();
     waitUntil(work);
+    // תשובה מהירה: אם היא מוכנה תוך 2.2 שניות - בלי מנגינה בכלל (המנגינה מושמעת עד סופה, וזה מאריך את ההמתנה)
+    const fast = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 2200))]);
+    if (fast) { const j = await loadState(jobKey).catch(() => null); if (j?.status === 'done') return out(j.reply); }
     const music = await holdMusic().catch(() => null);
     if (!music) { await work; const j = await loadState(jobKey); return out(j?.reply || ''); } // בלי מנגינה - כמו פעם
     return musicReply(music);

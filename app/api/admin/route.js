@@ -360,6 +360,25 @@ async function handle(request, ctx, internal = false) {
       return json(await compareOne(SYSTEM_PROMPT, String(q || '').slice(0, 400)));
     }
     // השמעת ההקלטה של שאלה מאתר הניהול: הקובץ נמשך מימות (מהמערכת שממנה התקשרו) ומוזרם
+    // הודעות להנהלה (שלוחה 0)
+    if (path === 'inbox' && method === 'GET') {
+      const ib = await import('../../../lib/inbox.js');
+      return json({ messages: await ib.listInbox({ limit: 200 }), counts: await ib.inboxCounts() });
+    }
+    if (path === 'inbox/audio' && method === 'GET') {
+      const ib = await import('../../../lib/inbox.js');
+      const id = new URL(request.url).searchParams.get('id');
+      const wav = await ib.inboxWav(id).catch(() => null);
+      if (!wav) return json({ ok: false, error: 'ההודעה לא נמצאה' }, 404);
+      await ib.markInbox(id, true).catch(() => {}); // נשמעה
+      return new Response(wav, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+    }
+    if (path === 'inbox/mark' && method === 'POST') {
+      const { id, heard, remove } = await body(request);
+      const ib = await import('../../../lib/inbox.js');
+      if (remove) await ib.deleteInbox(id); else await ib.markInbox(id, heard !== false);
+      return json({ ok: true });
+    }
     if (path === 'users/name-audio' && method === 'GET') {
       const { nameRecordingWav } = await import('../../../lib/names.js');
       const wav = await nameRecordingWav(new URL(request.url).searchParams.get('id')).catch(() => null);
