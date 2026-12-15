@@ -1280,7 +1280,7 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
           <span className="tag">{{ domain: '🌐 קידומת על דומיין שלנו', worker: '☁️ כתובת Cloudflare נפרדת', shared: '🔁 כתובת משותפת (בלי קידומת)' }[x.address?.kind || 'shared']}</span>
           {x.address?.domainOff && <span className="tag bad">הדומיין הזה כובה — צריך כתובת חדשה</span>}
           <span className="mt" style={{ fontSize: 12 }}>עודכנה לאחרונה {timeAgo(x.updated_at)}</span>
-          <span className="mt" style={{ fontSize: 12 }}>· סיסמת ימות: <span style={{ fontFamily: 'monospace' }}>{pw ? x.password : '••••'}</span> <a style={{ cursor: 'pointer', color: 'var(--a2)' }} onClick={() => setPw(!pw)}>{pw ? 'הסתר' : 'הצג'}</a></span>
+          <span className="mt" style={{ fontSize: 12 }}>· הסיסמה שלנו: <span style={{ fontFamily: 'monospace' }}>{pw ? x.password : '••••'}</span>{x.orig_password && x.orig_password !== x.password ? <> · הסיסמה המקורית: <span style={{ fontFamily: 'monospace' }}>{pw ? x.orig_password : '••••'}</span></> : null} <a style={{ cursor: 'pointer', color: 'var(--a2)' }} onClick={() => setPw(!pw)}>{pw ? 'הסתר' : 'הצג'}</a></span>
         </div>
         <table className="sd-t"><tbody>
           {(x.address?.urls || []).map((u) => (
@@ -1471,6 +1471,7 @@ function Systems({ api, notify }) {
                             {x.status === 'active' && !recent(x) && <span className="tag" style={{ opacity: 0.6 }}>לא פעילה השבוע</span>}
                             {x.errors24h > 0 && <span className="tag" style={{ color: 'var(--warn)' }}>{x.errors24h} שגיאות היום</span>}
                             {(x.services_off || []).length > 0 && <span className="tag" style={{ opacity: 0.8 }}>כבוי: {x.services_off.map((k) => SVC_NAMES[k] || k).join(', ')}</span>}
+                            {x.kind === 'embed' && <span className="tag" style={{ color: 'var(--a3)', borderColor: 'var(--a3)' }}>מוטמע: {(x.embeds || []).map((e) => `${SVC_NAMES[e.route] || e.route} בשלוחה ${e.slot}`).join(', ') || 'שירות בקו קיים'}</span>}
                           </div>
                           <div className="mt">
                             {x.owner_name || 'ללא שם'} · {x.owner_phone ? fmtPhone(x.owner_phone) : 'מספר חסוי'} ·
