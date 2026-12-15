@@ -549,7 +549,6 @@ async function handle(request, { mode = '' } = {}) {
       ? await transcribeAny(audio, lastBot ? 'Previous bot reply: ' + String(lastBot).slice(0, 300) : '')
       : await transcribe(audio, lastBot ? 'הבוט אמר לפני כן: ' + String(lastBot).slice(0, 300) : '');
     const T_ai = Date.now();
-    const deadline = Date.now() + 14000; // זמן כולל לתשובה (AI), כדי שימות לא תנתק עם "שגיאה בשרת API"
     if (!transcript) {
       return reply(recordRead(await say(EN ? 'Sorry, I did not understand. Please say it again after the beep, and press pound when you are done.' : 'סליחה, לא הבנתי. אמרו את השאלה שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
     }
@@ -578,6 +577,11 @@ async function handle(request, { mode = '' } = {}) {
     const convo = [...history, { role: 'user', text: transcript }];
     const st = await getSettings().catch(() => ({}));
     aiPrefs.vertex = st['bot.vertex'] !== false;
+    // כשמנגינת ההמתנה פעילה, התשובה מחושבת ברקע וימות שומעת מנגינה - אפשר לתת ל-AI הרבה יותר זמן
+    // לפני שנכנעים ואומרים "עומס". בלי מנגינה - חייבים להישאר קצרים כדי שימות לא תנתק.
+    const musicOn = st['bot.music'] !== false;
+    const deadline = Date.now() + (musicOn ? 34000 : 14000);
+    const ttsBudget = musicOn ? 50000 : 20000;
     // ניקוד מלא של ה-AI עצמו לכל התשובה (מנוע הקול קורא נכון רק עם ניקוד). מספרים נשארים בספרות
     const isChirp = /Chirp|^gemini:/.test(String(st['voice.name'] || ''));
     const NIQQUD = isChirp
@@ -749,7 +753,7 @@ async function handle(request, { mode = '' } = {}) {
     // התשובה בקול טבעי (קובץ קבוע לכל שיחה), והשאלה הבאה מהמטמון
     // אם הקול הטבעי לא מוכן בזמן (שירות הקול איטי / כבר עבר הרבה זמן) - ימות מקריאה בעצמה, בלי ניתוק
     const T_tts = Date.now();
-    const left = Math.max(1500, 20000 - (T_tts - T0));
+    const left = Math.max(1500, ttsBudget - (T_tts - T0));
     let late = false;
     // בוטי שאל שאלה (כן/לא, "רוצים שאפרט?"): בלי הודעה נפרדת אחרי התשובה. סיומת קצרה באותה הקראה ממש, ומיד צליל להקלטה
     const asks = nextFor(answer) === REPLY_Q;
@@ -807,14 +811,14 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
     // תשובה מהירה: אם היא מוכנה תוך 2.2 שניות - בלי מנגינה בכלל (המנגינה מושמעת עד סופה, וזה מאריך את ההמתנה)
     const fast = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 2200))]);
     if (fast) { const j = await loadState(jobKey).catch(() => null); if (j?.status === 'done') return out(j.reply); }
-    const music = await holdMusic().catch(() => null);
+    const music = await holdMusic(undefined, { round: waits + 1 }).catch(() => null);
     if (!music) { await work; const j = await loadState(jobKey); return out(j?.reply || ''); } // בלי מנגינה - כמו פעם
     return musicReply(music);
   }
   if (job.status === 'done') return out(job.reply);
-  // עדיין עובד: מחכים עד ~8 שניות לתשובה
-  for (let i = 0; i < 16; i++) {
-    await new Promise((r) => setTimeout(r, 500));
+  // עדיין עובד: מחכים עד ~8 שניות לתשובה (בדיקה כל ~900 מ"ש כדי לא להעמיס על מסד הנתונים)
+  for (let i = 0; i < 9; i++) {
+    await new Promise((r) => setTimeout(r, 900));
     const j = await loadState(jobKey).catch(() => null);
     if (j?.status === 'done') return out(j.reply);
   }
@@ -826,7 +830,7 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
     await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
     return out(text);
   }
-  const music = await holdMusic().catch(() => null);
+  const music = await holdMusic(undefined, { round: waits + 1 }).catch(() => null);
   return musicReply(music || 't-רק עוד רגע');
 }
 

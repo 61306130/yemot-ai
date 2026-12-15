@@ -98,7 +98,7 @@ async function handle(request) {
       // תשובה מהירה (מקום שמור, לא הובן) - בלי מנגינה בכלל
       const quick = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 1800))]);
       if (quick) return reply(tapRead([await fixed(SEARCHING)], next, 1));
-      const music = await holdMusic().catch(() => null);
+      const music = await holdMusic(undefined, { round: 1 }).catch(() => null);
       return reply(tapRead([await fixed(SEARCHING), ...(music ? [music] : [])], next, 1));
     }
 
@@ -106,14 +106,14 @@ async function handle(request) {
       // מחכים לחיפוש שרץ ברקע: עד ~7 שניות, ואם עוד לא הסתיים - עוד סיבוב מנגינה
       const jobKey = `tsearch:${callId}:${trip.rec}`;
       let job = await loadState(jobKey).catch(() => null);
-      for (let i = 0; job?.status === 'working' && i < 14; i++) {
-        await new Promise((r) => setTimeout(r, 500));
+      for (let i = 0; job?.status === 'working' && i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 900));
         job = await loadState(jobKey).catch(() => null);
       }
       let result;
       if (job?.status === 'done') result = job.result;
       else if (job?.status === 'working' && Date.now() - job.at < 40000) {
-        const music = await holdMusic().catch(() => null);
+        const music = await holdMusic(undefined, { round: 2 }).catch(() => null);
         return reply(tapRead([music || 't-רק עוד רגע'], next, 1));
       } else result = await search(trip.rec, p.ApiExtension, phone); // החיפוש ברקע נעצר - מחפשים כאן
       if (result.say) {
