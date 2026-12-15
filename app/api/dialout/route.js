@@ -32,12 +32,21 @@ async function handle(request) {
   const [role] = me && hasDb ? await sql`select is_admin from callers where phone = ${me}`.catch(() => []) : [];
   if (!role?.is_admin) return reply(`id_list_message=${await S('השלוחה הזו למנהלים בלבד.')}&go_to_folder=/`);
 
-  const st = await getSettings().catch(() => ({}));
+  const st2 = await getSettings().catch(() => ({}));
+  const st = st2;
   const favs = (Array.isArray(st['dialout.favorites']) ? st['dialout.favorites'] : []).slice(0, 8);
 
   const dialTo = async (target) => {
-    // ניתוב פנימי בין מערכות ימות - היעד אמור לראות את זיהוי המערכת, לא את הטלפון של המנהל
-    return reply(`id_list_message=${await S('מעבירים אתכם עכשיו למערכת. בהצלחה.')}&routing_yemot=${target}`);
+    // זהות יוצאת מאחת המערכות שלנו בסבב + enter_id כדי שהיעד יראה את מספר המערכת (ניתוב פנימי, בלי יחידות)
+    let idNum = '';
+    try {
+      const pool = (await sql`select did from systems where status = 'active' and coalesce(kind,'full') <> 'embed' order by did`).map((r) => r.did);
+      const main = String(process.env.YEMOT_TOKEN || '').split(':')[0];
+      const all = [...new Set([...(pool || []), main].filter(Boolean))];
+      if (all.length) { const i = Number(st2['dialout.rotIdx'] || 0); idNum = all[i % all.length]; await setSettings({ 'dialout.rotIdx': i + 1 }).catch(() => {}); }
+    } catch {}
+    const idArgs = idNum ? `&enter_id=yes&enter_id_type=other_did&enter_id_other_did=${idNum}&enter_id_other_did_type=phone` : '';
+    return reply(`id_list_message=${await S('מעבירים אתכם עכשיו למערכת. בהצלחה.')}&routing_yemot=${target}${idArgs}`);
   };
 
   try {

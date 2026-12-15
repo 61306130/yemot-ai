@@ -237,7 +237,24 @@ async function handle(request) {
       }
       return reply(digitsRead([...pre, await fixed('חיוג יוצא בזהות המערכת. הקישו את מספר המערכת שאליה לחייג, ובסיום הקישו סולמית.')], next, { min: 7, max: 12, secWait: 20 }));
     }
-    const dialTo = async (target) => reply(`id_list_message=${await fixed('מעבירים אתכם עכשיו למערכת. בהצלחה.')}&routing_yemot=${target}`);
+    const dialTo = async (target) => {
+      // זהות יוצאת: מספר של אחת המערכות שלנו, בסבב. ניתוב פנימי (routing_yemot, בלי יחידות) +
+      // enter_id_other_did כדי שמערכת היעד תזהה את השיחה ממספר המערכת ולא מהטלפון של המנהל.
+      let idNum = '';
+      try {
+        const pool = (await sql`select did from systems where status = 'active' and coalesce(kind,'full') <> 'embed' order by did`).map((r) => r.did);
+        const main = String(process.env.YEMOT_TOKEN || '').split(':')[0];
+        const all = [...new Set([...(pool || []), main].filter(Boolean))];
+        if (all.length) {
+          const cfg = await getSettings().catch(() => ({}));
+          const i = Number(cfg['dialout.rotIdx'] || 0);
+          idNum = all[i % all.length];
+          await setSettings({ 'dialout.rotIdx': i + 1 }).catch(() => {});
+        }
+      } catch {}
+      const idArgs = idNum ? `&enter_id=yes&enter_id_type=other_did&enter_id_other_did=${idNum}&enter_id_other_did_type=phone` : '';
+      return reply(`id_list_message=${await fixed('מעבירים אתכם עכשיו למערכת. בהצלחה.')}&routing_yemot=${target}${idArgs}`);
+    };
     if (st.stage === 'dialpick') {
       if (input === '0') { await saveState(key, { ...st, stage: 'dialnum' }); return reply(digitsRead([await fixed('הקישו את מספר המערכת שאליה לחייג, ובסיום הקישו סולמית.')], next, { min: 7, max: 12, secWait: 20 })); }
       const f = (st.favs || [])[Number(input) - 1];
