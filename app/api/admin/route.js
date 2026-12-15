@@ -368,10 +368,11 @@ async function handle(request, ctx, internal = false) {
     if (path === 'inbox/audio' && method === 'GET') {
       const ib = await import('../../../lib/inbox.js');
       const id = new URL(request.url).searchParams.get('id');
-      const wav = await ib.inboxWav(id).catch(() => null);
-      if (!wav) return json({ ok: false, error: 'ההודעה לא נמצאה' }, 404);
+      const a = await ib.inboxAudio(id).catch(() => null);
+      if (!a) return json({ ok: false, error: 'ההודעה לא נמצאה' }, 404);
       await ib.markInbox(id, true).catch(() => {}); // נשמעה
-      return new Response(wav, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+      const h = { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' };
+      return new Response(a.stream || a.wav, { headers: h });
     }
     if (path === 'inbox/mark' && method === 'POST') {
       const { id, heard, remove } = await body(request);
@@ -379,11 +380,34 @@ async function handle(request, ctx, internal = false) {
       if (remove) await ib.deleteInbox(id); else await ib.markInbox(id, heard !== false);
       return json({ ok: true });
     }
+    // פעולות מהירות על המאזין ששלח הודעה
+    if (path === 'inbox/action' && method === 'POST') {
+      const { phone, action, text } = await body(request);
+      if (!/^0\d{8,9}$/.test(String(phone || ''))) return json({ error: 'אין מספר מזוהה' }, 400);
+      const { updateCaller } = await import('../../../lib/admin.js');
+      const { grantQuestions } = await import('../../../lib/grants.js');
+      const dayIL = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      let msg = 'בוצע';
+      if (action === 'q10today') { await grantQuestions({ phone, amount: 10, kind: 'daily', days: 1, note: 'מהודעת הנהלה' }); msg = 'נוספו 10 שאלות להיום'; }
+      else if (action === 'q20week') { await grantQuestions({ phone, amount: 20, kind: 'daily', days: 7, note: 'מהודעת הנהלה' }); msg = 'נוספו 20 שאלות ביום לשבוע'; }
+      else if (action === 'pack20') { await grantQuestions({ phone, amount: 20, kind: 'once', days: 0, note: 'מהודעת הנהלה' }); msg = 'נוספה חבילה של 20 שאלות'; }
+      else if (action === 'reduce') { const { callerProfile } = await import('../../../lib/admin.js'); const pr = await callerProfile(phone).catch(() => null); const cur = pr?.caller?.daily_limit; const base = cur != null ? cur : 40; await updateCaller(phone, { daily_limit: Math.max(0, base - 10) }); msg = `המגבלה היומית הורדה ל-${Math.max(0, base - 10)}`; }
+      else if (action === 'block') { await updateCaller(phone, { blocked: true }); msg = 'המאזין נחסם'; }
+      else if (action === 'unblock') { await updateCaller(phone, { blocked: false }); msg = 'חסימת המאזין בוטלה'; }
+      else if (action === 'liftstrikes') { await sql`delete from filter_strikes where phone = ${phone} and day = ${dayIL}`.catch(() => {}); msg = 'החסימה היומית שוחררה'; }
+      else if (action === 'reply') {
+        const t = String(text || '').trim(); if (!t) return json({ error: 'חסר טקסט' }, 400);
+        const { addNotice } = await import('../../../lib/notices.js');
+        await addNotice({ kind: 'say', target: phone, text: `הודעה מהנהלת בוטי: ${t}`, once: true, hours: 336, label: 'תגובה להודעה' });
+        msg = 'ההודעה תושמע למאזין בשיחה הבאה שלו';
+      } else return json({ error: 'פעולה לא מוכרת' }, 400);
+      return json({ ok: true, msg });
+    }
     if (path === 'users/name-audio' && method === 'GET') {
       const { nameRecordingWav } = await import('../../../lib/names.js');
-      const wav = await nameRecordingWav(new URL(request.url).searchParams.get('id')).catch(() => null);
-      if (!wav) return json({ ok: false, error: 'ההקלטה לא נמצאה' }, 404);
-      return new Response(wav, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+      const a = await nameRecordingWav(new URL(request.url).searchParams.get('id')).catch(() => null);
+      if (!a) return json({ ok: false, error: 'ההקלטה לא נמצאה' }, 404);
+      return new Response(a.stream || a.wav, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
     }
     if (path === 'users/audio' && method === 'GET') {
       const id = Number(new URL(request.url).searchParams.get('id'));

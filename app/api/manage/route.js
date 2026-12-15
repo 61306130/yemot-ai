@@ -13,7 +13,9 @@ export const maxDuration = 60;
 
 const ASK_PHONE = 'ניהול משתמש. הקישו את מספר הטלפון, ובסיום הקישו סולמית.';
 const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2. להודעות שהושארו להנהלה, הקישו 4.';
-const INBOX_KEYS = 'להודעה הבאה, הקישו 1. לשמיעה חוזרת, הקישו 2. למחיקת ההודעה, הקישו 3. לניהול השולח, הקישו 7. לחזרה לתפריט, הקישו 0.';
+const INBOX_KEYS = 'להודעה הבאה, הקישו 1. לשמיעה חוזרת, הקישו 2. למחיקת ההודעה, הקישו 3. לפעולות על המאזין ששלח, הקישו 4. לחזרה לתפריט, הקישו 0.';
+const INBOX_ACTS = 'להוספת עשר שאלות להיום, הקישו 1. לחבילת עשרים שאלות, הקישו 2. לשחרור החסימה היומית, הקישו 3. ' +
+  'לחסימת המאזין, הקישו 4. לפתיחת חסימה, הקישו 5. לשמיעת מספר הטלפון, הקישו 6. להשארת הודעה למאזין דרך בוטי, הקישו 7. לניהול מלא, הקישו 8. לחזרה להודעה, הקישו 0.';
 const SAY_NAME = 'אמרו את השם של המשתמש, ובסיום הקישו סולמית.';
 const SYS_TOP = 'לשמיעת המערכות הפעילות ביותר, הקישו 1. למערכות עם תקלה, הקישו 2. לניהול מערכת מסוימת, הקישו 3. ' +
   'לבדיקת תקינות של כל המערכות, הקישו 4. לבקשה בדיבור על המערכות, הקישו 8. לניהול משתמש, הקישו 9.';
@@ -114,12 +116,20 @@ async function handle(request) {
       const ib = await import('../../../lib/inbox.js');
       const m = list[i];
       if (!m) return top([...pre, await fixed('אין עוד הודעות.')]);
-      const wav = await ib.inboxWav(m.id);
-      const tmp = `/InboxPlay/m${m.id}-${Date.now() % 100000}`;
-      const form = new FormData();
-      form.append('token', process.env.YEMOT_TOKEN); form.append('path', `ivr2:${tmp}.wav`); form.append('convertAudio', '1');
-      form.append('file', new Blob([wav], { type: 'audio/wav' }), 'm.wav');
-      const up = await fetch('https://www.call2all.co.il/ym/api/UploadFile', { method: 'POST', body: form, signal: AbortSignal.timeout(20000) }).then((r) => r.json()).catch(() => ({}));
+      // ההקלטה שמורה בשרת הראשי - הפניה ישירה בלי העלאה זמנית. רשומה ישנה (bytea) - מעלים לקובץ זמני
+      let fileRef = await ib.inboxPhoneRef(m.id).catch(() => null);
+      let tmp = null;
+      if (!fileRef) {
+        const a = await ib.inboxAudio(m.id).catch(() => null);
+        if (a?.wav) {
+          tmp = `/InboxPlay/m${m.id}-${Date.now() % 100000}`;
+          const form = new FormData();
+          form.append('token', process.env.YEMOT_TOKEN); form.append('path', `ivr2:${tmp}.wav`); form.append('convertAudio', '1');
+          form.append('file', new Blob([a.wav], { type: 'audio/wav' }), 'm.wav');
+          const up = await fetch('https://www.call2all.co.il/ym/api/UploadFile', { method: 'POST', body: form, signal: AbortSignal.timeout(20000) }).then((r) => r.json()).catch(() => ({}));
+          fileRef = up.responseStatus === 'OK' ? `f-${tmp}` : null;
+        }
+      }
       if (st.tmp) fetch(`https://www.call2all.co.il/ym/api/FileAction?token=${encodeURIComponent(process.env.YEMOT_TOKEN)}&action=delete&what0=${encodeURIComponent('ivr2:' + st.tmp + '.wav')}`).catch(() => {});
       await ib.markInbox(m.id, true).catch(() => {});
       const mins = Math.round((Date.now() - new Date(m.created_at)) / 60000);
@@ -127,10 +137,9 @@ async function handle(request) {
       const ago = mins <= 1 ? 'לפני דקה' : mins < 60 ? `לפני ${mins} דקות` : hrs === 1 ? 'לפני שעה' : mins < 1440 ? `לפני ${hrs} שעות` : days === 1 ? 'אתמול' : `לפני ${days} ימים`;
       const who = m.phone ? `${m.name || 'מתקשר ללא שם'}, מספר שמסתיים ב ${spell(m.phone.slice(-4))}` : 'מספר חסוי';
       const via = m.system_did ? `דרך המערכת של ${m.system_owner || spell(m.system_did)}` : 'דרך הקו הראשי';
-      await saveState(key, { stage: 'inbox', ids: list.map((x) => x.id), i, tmp: up.responseStatus === 'OK' ? tmp : null });
+      await saveState(key, { stage: 'inbox', ids: list.map((x) => x.id), i, tmp, actPhone: m.phone || null });
       const parts = [...pre, await dyn(`הודעה ${i + 1} מתוך ${list.length}${m.heard ? '' : ', חדשה'}. מאת ${who}, ${via}, ${ago}.`)];
-      if (up.responseStatus === 'OK') parts.push(`f-${tmp}`);
-      else parts.push(await fixed('לא הצלחתי להשמיע את ההקלטה.'));
+      parts.push(fileRef || (await fixed('לא הצלחתי להשמיע את ההקלטה.')));
       parts.push(await fixed(INBOX_KEYS));
       return reply(digitsRead(parts, next, { min: 1, max: 1, secWait: 15 }));
     };
@@ -154,15 +163,45 @@ async function handle(request) {
         const rest = ordered.filter((x) => x.id !== curId);
         return inboxPlay(rest, Math.max(0, at), [await fixed('ההודעה נמחקה.')]);
       }
-      if (input === '7') {
+      if (input === '4') {
         const m = ordered[at];
-        if (!m?.phone) return inboxPlay(ordered, Math.max(0, at), [await fixed('ההודעה הושארה ממספר חסוי.')]);
-        const info = await userInfo(m.phone);
-        if (info.error) return top([await dyn(`${info.error}.`)]);
-        st = { phone: info.phone };
-        return menu([await dyn(summary(info, true))]);
+        if (!m?.phone) return inboxPlay(ordered, Math.max(0, at), [await fixed('ההודעה הושארה ממספר חסוי, אין פעולות.')]);
+        await saveState(key, { ...st, stage: 'inboxact', actPhone: m.phone, backIds: ids, backAt: at });
+        return reply(digitsRead([await fixed(INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 }));
       }
       return top();
+    }
+    // פעולות מהירות על המאזין ששלח הודעה
+    if (st.stage === 'inboxact') {
+      const ph = st.actPhone;
+      const backToList = async (pre) => {
+        const list = await inboxList();
+        const ordered = (st.backIds || []).map((id) => list.find((x) => x.id === id)).filter(Boolean);
+        return inboxPlay(ordered, Math.min(st.backAt || 0, Math.max(0, ordered.length - 1)), pre);
+      };
+      const { grantQuestions } = await import('../../../lib/grants.js');
+      const { updateCaller } = await import('../../../lib/admin.js');
+      const dayIL = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+      if (input === '1') { await grantQuestions({ phone: ph, amount: 10, kind: 'daily', days: 1, note: 'מהודעת הנהלה' }).catch(() => {}); return backToList([await fixed('נוספו עשר שאלות להיום.')]); }
+      if (input === '2') { await grantQuestions({ phone: ph, amount: 20, kind: 'daily', days: 7, note: 'מהודעת הנהלה' }).catch(() => {}); return backToList([await fixed('נוספו עשרים שאלות ביום לשבוע.')]); }
+      if (input === '3') { await sql`delete from filter_strikes where phone = ${ph} and day = ${dayIL}`.catch(() => {}); return backToList([await fixed('החסימה היומית שוחררה.')]); }
+      if (input === '4') { await updateCaller(ph, { blocked: true }).catch(() => {}); return backToList([await fixed('המאזין נחסם.')]); }
+      if (input === '5') { await updateCaller(ph, { blocked: false }).catch(() => {}); return backToList([await fixed('חסימת המאזין בוטלה.')]); }
+      if (input === '6') return reply(digitsRead([await dyn(`מספר הטלפון של המאזין הוא ${spell(ph)}.`), await fixed(INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 }));
+      if (input === '7') { await saveState(key, { ...st, stage: 'inboxmsg' }); return reply(recordRead([await fixed('אמרו את ההודעה שבוטי ישמיע למאזין בשיחה הבאה שלו, ובסיום הקישו סולמית.')], next)); }
+      if (input === '8') { const info = await userInfo(ph); if (info.error) return top([await dyn(`${info.error}.`)]); st = { phone: info.phone }; return menu([await dyn(summary(info, true))]); }
+      return backToList();
+    }
+    // השארת הודעה למאזין דרך בוטי (הקלטה -> תמלול -> הודעת say חד-פעמית)
+    if (st.stage === 'inboxmsg') {
+      if (!input || input === 'None') { await saveState(key, { ...st, stage: 'inboxact' }); return reply(digitsRead([await fixed('בוטל. ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 })); }
+      const audio = await downloadRecording(input, p.ApiExtension);
+      const text = (await transcribe(audio)).text?.trim() || '';
+      if (!text) { await saveState(key, { ...st, stage: 'inboxact' }); return reply(digitsRead([await fixed('לא שמעתי. ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 })); }
+      const { addNotice } = await import('../../../lib/notices.js');
+      await addNotice({ kind: 'say', target: st.actPhone, text: `הודעה מהנהלת בוטי: ${text}`, once: true, hours: 336, label: 'תגובה להודעה' }).catch(() => {});
+      await saveState(key, { ...st, stage: 'inboxact' });
+      return reply(digitsRead([await dyn(`ההודעה תושמע למאזין בשיחה הבאה שלו: ${text}`), await fixed('לפעולה נוספת: ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 }));
     }
 
     // ---------- תפריט פתיחה ----------

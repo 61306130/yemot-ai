@@ -1501,13 +1501,13 @@ function BotTab(props) {
   return (
     <>
       <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
     </>
   );
 }
 
 // הודעות שהושארו להנהלה בשלוחה 0 (בכל המערכות). ההקלטות שמורות אצלנו בלבד
-function Inbox({ api, notify }) {
+function Inbox({ api, notify, setSub }) {
   const [d, reload, err] = useLoad(() => api('inbox'), [api]);
   const [f, setF] = useState('all');
   const act = async (id, body, msg) => { try { await api('inbox/mark', { method: 'POST', body: { id, ...body } }); if (msg) notify(msg); reload(); } catch (e) { notify(e.message, 'err'); } };
@@ -1525,7 +1525,8 @@ function Inbox({ api, notify }) {
           {!list.length ? <Empty icon="📨" text={f === 'new' ? 'אין הודעות חדשות' : 'עוד לא הושארו הודעות'} /> : (
             <div className="rows">
               {list.map((m) => (
-                <div key={m.id} className="row" style={{ alignItems: 'flex-start', opacity: m.heard ? 0.8 : 1 }}>
+                <div key={m.id} style={{ borderBottom: '1px solid var(--line)', paddingBottom: 10, marginBottom: 10 }}>
+                <div className="row" style={{ alignItems: 'flex-start', opacity: m.heard ? 0.8 : 1, border: 0, padding: 0, margin: 0 }}>
                   <div className="av">{m.heard ? '📭' : '📬'}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="nm" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1540,10 +1541,42 @@ function Inbox({ api, notify }) {
                     <button className="btn ghost sm" onClick={() => act(m.id, { heard: !m.heard })}>{m.heard ? 'סמן כחדשה' : 'סמן כנשמעה'}</button>
                     <button className="btn danger sm" onClick={() => confirm('למחוק את ההודעה לצמיתות?') && act(m.id, { remove: true }, 'ההודעה נמחקה')}>מחיקה</button>
                   </div>
+                </div>
+                {m.phone && <InboxActions phone={m.phone} api={api} notify={notify} onManage={() => { try { sessionStorage.setItem('bot_q', m.phone); } catch {} setSub && setSub('users'); }} />}
                 </div>))}
             </div>)}
         </div>)}
     </>
+  );
+}
+
+// פעולות מהירות על מאזין ששלח הודעה להנהלה
+function InboxActions({ phone, api, notify, onManage }) {
+  const [busy, setBusy] = useState('');
+  const [reply, setReply] = useState('');
+  const [open, setOpen] = useState(false);
+  const run = async (action, extra, k) => {
+    setBusy(k); try { const r = await api('inbox/action', { method: 'POST', body: { phone, action, ...extra } }); notify(r.msg || 'בוצע'); if (action === 'reply') setReply(''); } catch (e) { notify(e.message, 'err'); } setBusy('');
+  };
+  const B = ({ a, k, label, extra, danger }) => <button className={`btn ${danger ? 'danger' : 'ghost'} sm`} disabled={!!busy} onClick={() => run(a, extra, k)}>{busy === k ? <span className="spin" /> : label}</button>;
+  return (
+    <div style={{ marginTop: 8, paddingInlineStart: 52 }}>
+      {!open ? <button className="btn ghost sm" onClick={() => setOpen(true)}>⚡ פעולות על המאזין</button> : (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <B a="q10today" k="q10" label="+10 היום" />
+          <B a="q20week" k="q20" label="+20 לשבוע" />
+          <B a="pack20" k="pk" label="חבילת 20" />
+          <B a="reduce" k="rd" label="−10 ליום" />
+          <B a="liftstrikes" k="ls" label="שחרור חסימה יומית" />
+          <B a="block" k="bl" label="חסום" danger />
+          <B a="unblock" k="ub" label="בטל חסימה" />
+          {onManage && <button className="btn ghost sm" onClick={onManage}>ניהול מלא</button>}
+          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+            <input className="inp" style={{ width: 200, padding: '6px 9px', fontSize: 12.5 }} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="הודעה שבוטי יגיד לו" />
+            <button className="btn sm" disabled={!reply.trim() || !!busy} onClick={() => run('reply', { text: reply }, 'rp')}>{busy === 'rp' ? <span className="spin" /> : 'שלח דרך בוטי'}</button>
+          </span>
+        </div>)}
+    </div>
   );
 }
 
