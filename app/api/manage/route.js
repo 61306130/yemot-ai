@@ -3,7 +3,7 @@
 import { reply, readParams, digitsRead, recordRead, downloadRecording } from '../../../lib/yemot.js';
 import { say, callFileName } from '../../../lib/voice.js';
 import { transcribe } from '../../../lib/ai.js';
-import { loadState, saveState, logError, getSettings } from '../../../lib/store.js';
+import { loadState, saveState, logError, getSettings, setSettings } from '../../../lib/store.js';
 import { hasDb, sql } from '../../../lib/db.js';
 import { trackEntry } from '../../../lib/entries.js';
 import { TOOLS, userInfo, adminTurn } from '../../../lib/adminagent.js';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const ASK_PHONE = 'ניהול משתמש. הקישו את מספר הטלפון, ובסיום הקישו סולמית.';
-const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2. להודעות שהושארו להנהלה, הקישו 4.';
+const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2. להודעות שהושארו להנהלה, הקישו 4. לחיוג יוצא בזהות המערכת, הקישו 5.';
 const INBOX_KEYS = 'להודעה הבאה, הקישו 1. לשמיעה חוזרת, הקישו 2. למחיקת ההודעה, הקישו 3. לפעולות על המאזין ששלח, הקישו 4. לחזרה לתפריט, הקישו 0.';
 const INBOX_ACTS = 'להוספת עשר שאלות להיום, הקישו 1. לחבילת עשרים שאלות, הקישו 2. לשחרור החסימה היומית, הקישו 3. ' +
   'לחסימת המאזין, הקישו 4. לפתיחת חסימה, הקישו 5. לשמיעת מספר הטלפון, הקישו 6. להשארת הודעה למאזין דרך בוטי, הקישו 7. לניהול מלא, הקישו 8. לחזרה להודעה, הקישו 0.';
@@ -215,6 +215,7 @@ async function handle(request) {
       }
       if (input === '1') return askPhone();
       if (input === '3') return askName();
+      if (input === '5') return dialStart();
       if (input === '2') {
         const { systemsMonitor } = await import('../../../lib/systems.js');
         const { totals: t } = await systemsMonitor();
@@ -222,6 +223,43 @@ async function handle(request) {
           (t.problems ? `${t.problems} מערכות עם תקלה.` : 'אין מערכות עם תקלה.'))]);
       }
       return reply(`id_list_message=${await fixed('להתראות.')}&go_to_folder=/`);
+    }
+
+    // ---------- חיוג יוצא בזהות המערכת ----------
+    const dialFavs = () => (Array.isArray(st.cfg?.['dialout.favorites']) ? st.cfg['dialout.favorites'] : []).slice(0, 8);
+    async function dialStart(pre = []) {
+      const cfg = await getSettings().catch(() => ({}));
+      const favs = (Array.isArray(cfg['dialout.favorites']) ? cfg['dialout.favorites'] : []).slice(0, 8);
+      await saveState(key, { stage: favs.length ? 'dialpick' : 'dialnum', favs });
+      if (favs.length) {
+        const list = favs.map((f, i) => `לחיוג ל${f.name || spell(f.num)}, הקישו ${i + 1}.`).join(' ');
+        return reply(digitsRead([...pre, await dyn(`חיוג יוצא בזהות המערכת. ${list} לחיוג למספר אחר, הקישו 0. לחזרה, הקישו כוכבית.`)], next, { min: 1, max: 1, secWait: 15 }));
+      }
+      return reply(digitsRead([...pre, await fixed('חיוג יוצא בזהות המערכת. הקישו את מספר המערכת שאליה לחייג, ובסיום הקישו סולמית.')], next, { min: 7, max: 12, secWait: 20 }));
+    }
+    const dialTo = async (target) => reply(`id_list_message=${await fixed('מעבירים אתכם עכשיו למערכת. בהצלחה.')}&routing_yemot=${target}`);
+    if (st.stage === 'dialpick') {
+      if (input === '0') { await saveState(key, { ...st, stage: 'dialnum' }); return reply(digitsRead([await fixed('הקישו את מספר המערכת שאליה לחייג, ובסיום הקישו סולמית.')], next, { min: 7, max: 12, secWait: 20 })); }
+      const f = (st.favs || [])[Number(input) - 1];
+      if (!f) return top();
+      return dialTo(f.num);
+    }
+    if (st.stage === 'dialnum') {
+      if (!input || input === 'None') return top();
+      if (!/^0?\d{6,11}$/.test(input)) return reply(digitsRead([await fixed('המספר לא תקין. הקישו שוב את מספר המערכת, ובסיום הקישו סולמית.')], next, { min: 7, max: 12, secWait: 20 }));
+      await saveState(key, { ...st, stage: 'dialconfirm', target: input });
+      return reply(digitsRead([await dyn(`הקשתם ${spell(input)}. לחיוג, הקישו 1. לחיוג ולשמירת המספר למועדפים, הקישו 2. לתיקון, הקישו 3.`)], next, { min: 1, max: 1, secWait: 15 }));
+    }
+    if (st.stage === 'dialconfirm') {
+      if (input === '3') { await saveState(key, { ...st, stage: 'dialnum' }); return reply(digitsRead([await fixed('הקישו שוב את מספר המערכת, ובסיום הקישו סולמית.')], next, { min: 7, max: 12, secWait: 20 })); }
+      if (input === '2') {
+        const cfg = await getSettings().catch(() => ({}));
+        const list = (Array.isArray(cfg['dialout.favorites']) ? cfg['dialout.favorites'] : []).filter((f) => f.num !== st.target);
+        list.push({ num: st.target });
+        await setSettings({ 'dialout.favorites': list.slice(-20) }).catch(() => {});
+      }
+      if (input === '1' || input === '2') return dialTo(st.target);
+      return reply(digitsRead([await fixed('לחיוג הקישו 1, לחיוג ושמירה 2, לתיקון 3.')], next, { min: 1, max: 1, secWait: 15 }));
     }
 
     // ---------- ניהול מערכות ----------

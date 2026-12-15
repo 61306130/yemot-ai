@@ -1260,6 +1260,17 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
               </tr>))}
           </tbody></table>
         ) : <div className="mt" style={{ fontSize: 13 }}>{x.health_at ? 'הבדיקה הקודמת נשמרה בפורמט ישן. לחצו "בדיקה עכשיו" לפירוט מלא.' : 'לחצו "בדיקה עכשיו" כדי לבדוק התחברות, תפריט וכל שלוחה בנפרד.'}</div>}
+        {x.kind !== 'embed' && (
+          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>🔧 בנייה מחדש של שלוחה שנמחקה או התקלקלה</div>
+            <div className="mt" style={{ fontSize: 12, marginBottom: 8 }}>כותב מחדש את ההגדרות של השלוחה במערכת, ומחבר אותה אלינו. שאר המערכת לא נוגעים בה.</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {[['menu', 'תפריט ראשי'], ['star', 'שלוחת כוכבית'], ['inbox', 'שלוחה 0'], ...SYS_SERVICES.map(([r, t, e]) => [r, `${e} · ${t}`])].map(([part, label]) => (
+                <button key={part} className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לבנות מחדש את "${label}" במערכת ${x.did}?`) && run('rb' + part, async () => {
+                  const r = await api('systems/restore', { method: 'POST', body: { did: x.did, part } }); notify(`${r.title} נבנתה מחדש במערכת`); check(x.did);
+                })}>{busy === 'rb' + part + x.did ? <span className="spin" /> : label}</button>))}
+            </div>
+          </div>)}
         {x.last_error && <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: 'color-mix(in srgb, var(--bad) 12%, transparent)', fontSize: 13 }}><b>שגיאה בהקמה או בעדכון האחרון:</b> {x.last_error}</div>}
         {x.recentErrors?.length > 0 && (
           <>
