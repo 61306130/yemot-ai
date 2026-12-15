@@ -1255,6 +1255,8 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
                 <td style={{ width: 26 }}>{c.state === 'ok' ? '✅' : c.state === 'warn' ? '⚠️' : '❌'}</td>
                 <td><b>{c.label}</b></td>
                 <td className="mt" style={{ color: c.state === 'bad' ? 'var(--bad)' : c.state === 'warn' ? 'var(--warn)' : undefined }}>{c.info}</td>
+                <td style={{ width: 90 }}>{c.part && c.state !== 'ok' && x.kind !== 'embed' && (
+                  <button className="btn ghost sm" disabled={!!busy} onClick={() => run('fix' + c.part, async () => { const r = await api('systems/restore', { method: 'POST', body: { did: x.did, part: c.part } }); notify(`${r.title} הוחזרה למערכת`); check(x.did); })}>{busy === 'fix' + c.part + x.did ? <span className="spin" /> : 'החזר'}</button>)}</td>
               </tr>))}
           </tbody></table>
         ) : <div className="mt" style={{ fontSize: 13 }}>{x.health_at ? 'הבדיקה הקודמת נשמרה בפורמט ישן. לחצו "בדיקה עכשיו" לפירוט מלא.' : 'לחצו "בדיקה עכשיו" כדי לבדוק התחברות, תפריט וכל שלוחה בנפרד.'}</div>}
@@ -1345,16 +1347,23 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
         <textarea className="inp" rows={3} style={{ resize: 'vertical', fontSize: 13 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="למשל: ישיבה בבני ברק, ביקש תוספת שירות..." />
         <button className="btn ghost sm" style={{ marginTop: 6 }} disabled={note === (x.note || '') || !!busy} onClick={() => run('note', async () => { await api('systems/note', { method: 'POST', body: { did: x.did, note } }); notify('ההערה נשמרה'); reload(); })}>שמירת הערה</button>
       </div>
-      <div style={{ ...box, gridColumn: '1 / -1', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div style={{ ...box, gridColumn: '1 / -1', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className="btn ghost sm" onClick={() => check(x.did)} disabled={!!busy}>{busy === x.did ? <span className="spin" /> : '🩺 בדיקת תקינות'}</button>
-        <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לכתוב מחדש את התפריט, הודעת התפריט והשלוחות במערכת ${x.did}?`) && run('refresh', async () => {
-          const r = await api('systems/refresh', { method: 'POST', body: { did: x.did } }); notify(r.warning ? 'עודכן, עם אזהרה: ' + r.warning : 'התפריט והשלוחות עודכנו'); reload();
-        })}>{busy === 'refresh' + x.did ? <span className="spin" /> : '🔄 עדכון תפריט ושלוחות'}</button>
-        <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לתת למערכת ${x.did} כתובת חדשה? הכתובת הנוכחית תפסיק לעבוד, והשלוחות יעודכנו לחדשה.`) && run('renew', async () => {
-          const r = await api('systems/renew', { method: 'POST', body: { did: x.did } }); notify('כתובת חדשה: ' + (r.url || '')); reload();
-        })}>{busy === 'renew' + x.did ? <span className="spin" /> : '🔗 כתובת חדשה'}</button>
+        {x.kind === 'embed' ? (
+          <span className="mt" style={{ fontSize: 12.5 }}>🔒 מערכת של משתמש — קריאה בלבד. לא משנים את התפריט, השלוחות או הסיסמה שלו. אפשר לכבות/להפעיל את המודול המוטמע, ולבדוק תקינות.</span>
+        ) : (<>
+          <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לכתוב מחדש את התפריט, הודעת התפריט והשלוחות במערכת ${x.did}?`) && run('refresh', async () => {
+            const r = await api('systems/refresh', { method: 'POST', body: { did: x.did } }); notify(r.warning ? 'עודכן, עם אזהרה: ' + r.warning : 'התפריט והשלוחות עודכנו'); reload();
+          })}>{busy === 'refresh' + x.did ? <span className="spin" /> : '🔄 עדכון תפריט ושלוחות'}</button>
+          <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לתת למערכת ${x.did} כתובת חדשה? הכתובת הנוכחית תפסיק לעבוד, והשלוחות יעודכנו לחדשה.`) && run('renew', async () => {
+            const r = await api('systems/renew', { method: 'POST', body: { did: x.did } }); notify('כתובת חדשה: ' + (r.url || '')); reload();
+          })}>{busy === 'renew' + x.did ? <span className="spin" /> : '🔗 כתובת חדשה'}</button>
+          <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`להחליף את הסיסמה של מערכת ${x.did} לסיסמה אקראית חדשה? הסיסמה הישנה תישמר בפרופיל.`) && run('rotpw', async () => {
+            const r = await api('systems/rotate-password', { method: 'POST', body: { did: x.did } }); notify('הסיסמה הוחלפה. החדשה: ' + r.newPw); reload();
+          })}>{busy === 'rotpw' + x.did ? <span className="spin" /> : '🔑 החלפת סיסמה'}</button>
+        </>)}
         <button className="btn ghost sm" onClick={() => act('systems/status', { did: x.did, status: x.status === 'active' ? 'disabled' : 'active' }, x.status === 'active' ? 'המערכת הושבתה' : 'המערכת הופעלה')}>
-          {x.status === 'active' ? '⏸ השבתת המערכת' : '▶ הפעלת המערכת'}
+          {x.status === 'active' ? '⏸ השבתה' : '▶ הפעלה'}
         </button>
         <span style={{ flex: 1 }} />
         <button className="btn danger sm" onClick={() => confirm(`למחוק את המערכת ${x.did} מהרשימה? השלוחות שלה יפסיקו לעבוד.`) && act('systems/delete', { did: x.did }, 'המערכת נמחקה')}>מחיקה</button>
@@ -1393,7 +1402,7 @@ function Systems({ api, notify }) {
   const all = d?.systems || [];
   const list = all
     .filter((x) => !q || `${x.did} ${x.owner_name} ${x.owner_phone} ${x.note || ''}`.includes(q.trim()))
-    .filter((x) => filter === 'all' || (filter === 'problems' ? problem(x) : filter === 'active' ? x.status === 'active' && recent(x) : filter === 'idle' ? x.status === 'active' && !recent(x) : filter === 'partial' ? (x.services_off || []).length > 0 : x.status !== 'active'))
+    .filter((x) => filter === 'all' || (filter === 'ours' ? x.kind !== 'embed' : filter === 'embed' ? x.kind === 'embed' : filter === 'problems' ? problem(x) : filter === 'active' ? x.status === 'active' && recent(x) : filter === 'idle' ? x.status === 'active' && !recent(x) : filter === 'partial' ? (x.services_off || []).length > 0 : x.status !== 'active'))
     .sort(SYS_SORTS[sort]?.[1] || (() => 0));
   const t = d?.totals || {};
   const tiles = [
@@ -1427,6 +1436,18 @@ function Systems({ api, notify }) {
               </div>
             ))}
           </div>
+          {d.mainLine && (
+            <div className="card glass" style={{ marginBottom: 16, borderInlineStart: '3px solid var(--a1)' }}>
+              <div className="ch"><div><h3>📞 הקו הראשי (להשוואה)</h3><p>מספר {d.mainLine.did} · הקו של בוטי עצמו</p></div>
+                <span className="tag" style={{ color: d.mainLine.errors24h ? 'var(--warn)' : 'var(--ok)', borderColor: d.mainLine.errors24h ? 'var(--warn)' : 'var(--ok)' }}>{d.mainLine.errors24h ? `${d.mainLine.errors24h} שגיאות היום` : 'תקין'}</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 8 }}>
+                {[['שיחות היום', d.mainLine.today], ['7 ימים', d.mainLine.week], ['סה״כ', d.mainLine.calls], ['מתקשרים השבוע', d.mainLine.callersWeek], ['שגיאות השבוע', d.mainLine.errorsWeek]].map(([l, v]) => (
+                  <div key={l} style={{ background: 'var(--panel2)', borderRadius: 10, padding: '8px 10px' }}><div className="mt" style={{ fontSize: 11.5 }}>{l}</div><div style={{ fontWeight: 700, fontSize: 16 }}>{v ?? '—'}</div></div>))}
+              </div>
+              <div style={{ marginTop: 10 }}><MiniBars data={d.mainLine.byDay || []} labels={dayLabels} every={2} /></div>
+            </div>
+          )}
           {all.length > 0 && (
             <div className="grid cols" style={{ marginBottom: 16 }}>
               <div className="card glass">
@@ -1451,7 +1472,7 @@ function Systems({ api, notify }) {
               <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={sort} onChange={(e) => setSort(e.target.value)}>
                 {Object.entries(SYS_SORTS).map(([k, [l]]) => <option key={k} value={k}>מיון: {l}</option>)}
               </select>
-              <div className="vt-chips" style={{ margin: 0 }}>{[['all', `הכול · ${all.length}`], ['problems', `עם תקלה · ${all.filter(problem).length}`], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['partial', 'שירות כבוי'], ['off', 'מושבתות']].map(([k, l]) => (
+              <div className="vt-chips" style={{ margin: 0 }}>{[['all', `הכול · ${all.length}`], ['ours', `שלנו · ${all.filter((x) => x.kind !== 'embed').length}`], ['embed', `של אנשים · ${all.filter((x) => x.kind === 'embed').length}`], ['problems', `עם תקלה · ${all.filter(problem).length}`], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['partial', 'שירות כבוי'], ['off', 'מושבתות']].map(([k, l]) => (
                 <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
               ))}</div>
             </div>

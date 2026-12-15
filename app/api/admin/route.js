@@ -140,6 +140,18 @@ async function handle(request, ctx, internal = false) {
       const baseUrl = process.env.PUBLIC_BASE_URL || new URL(request.url).origin;
       return json(await refreshSystem(String(did), { baseUrl, speakMenu: speakToPath }));
     }
+    if (path === 'systems/restore' && method === 'POST') {
+      const { did, part } = await body(request);
+      const { restorePart } = await import('../../../lib/systems.js');
+      const baseUrl = process.env.PUBLIC_BASE_URL || new URL(request.url).origin;
+      return json(await restorePart(String(did), String(part), { baseUrl }));
+    }
+    if (path === 'systems/rotate-password' && method === 'POST') {
+      const { did } = await body(request);
+      const { rotateSystemPassword } = await import('../../../lib/systems.js');
+      const r = await rotateSystemPassword(String(did), 8);
+      return json({ ok: true, newPw: r.newPw });
+    }
     if (path === 'systems/services' && method === 'POST') {
       const { did, off } = await body(request);
       const { setSystemServices } = await import('../../../lib/systems.js');
