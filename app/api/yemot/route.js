@@ -679,9 +679,9 @@ async function handle(request, { mode = '' } = {}) {
       const badQ = findBlocked(transcript, FLT.words);
       if (badQ) return blockNow(`שאלה נחסמה במילה (${badQ})`);
     }
-    // בדיקה חכמה של השאלה - במקביל להכנת התשובה, כדי לא להאריך את ההמתנה
-    // חסימה רק אם גם מסווג שני מסכים (חוות דעת שנייה רצה רק כשהראשון רצה לחסום)
-    const modQ = FLT.smart ? moderate(transcript).then((q) => (q.ok === false && q.cat !== 'unclear' ? confirmBlock(transcript, q) : q)).catch(() => ({ ok: null })) : null;
+    // בדיקה חכמה של השאלה - במקביל להכנת התשובה, כדי לא להאריך את ההמתנה.
+    // לבקשת המנהל: ברגע שהמסווג חושב שמשהו לא בסדר - חוסמים מיד, בלי בדיקה חוזרת שעלולה לשחרר.
+    const modQ = FLT.smart ? moderate(transcript).catch(() => ({ ok: null })) : null;
     const allowEx = FLT.on ? await filterAllowList().catch(() => []) : [];
     // השאלה מגיעה מתמלול אוטומטי של שיחת טלפון: מילים שנשמעות דומות מתחלפות ("תפני ערים" = אופני הרים)
     const LANG_RULE = '\nאפשר לדבר איתך גם באנגלית: מי שרוצה, אומר "דבר איתי באנגלית". אם מבקשים שפה אחרת (צרפתית, יידיש וכו׳): זו לא בקשה אסורה. הסבר בנעימות שבטלפון אתה מדבר רק בעברית ובאנגלית, ' +
@@ -700,7 +700,13 @@ async function handle(request, { mode = '' } = {}) {
     const REM_RULE = '\nלעולם אל תאמר שקבעת תזכורת או צינתוק - אין לך יכולת כזו בתשובה. אם מבקשים תזכורת, אמור שאפשר לומר למשל: תזכיר לי בשעה חמש להתפלל.';
     const EN_RULE = '\n\nIMPORTANT: This caller chose to talk in English. Answer ONLY in English - natural, warm, spoken conversational English, short sentences, no lists or symbols. Never answer in Hebrew. ' +
       'The question came from automatic speech recognition of a phone call, so understand it by context.';
-    const BASE = SYSTEM_PROMPT + (EN ? '' : NIQQUD) + STT_RULE + (EN ? '' : LANG_RULE) + REM_RULE + (EN ? '' : SPEAK_RULE) + (FLT.on ? '\n' + filterRule(FLT.reply) + (allowEx.length ? '\nשאלות שמנהל הקו אישר במפורש שהן מותרות - על שאלות כאלה ענה כרגיל:\n' + allowEx.map((a) => '- ' + a).join('\n') : '') : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
+    // קהל חרדי (סינון פעיל = טלפון כשר בלי אינטרנט): ברירת מחדל לתוכן כשר, בלי להפנות לאינטרנט/אפליקציות
+    const HAREDI_RULE = '\n\nהמתקשר הזה הוא ממגזר חרדי, מטלפון כשר בלי גישה לאינטרנט. לכן:' +
+      '\n- לעולם אל תפנה אותו לאתר, לאפליקציה, או לחיפוש באינטרנט, ואל תגיד "חפש באפליקציה" או "תראה באתר". מסור את המידע עצמו ישירות.' +
+      '\n- אל תעזור להשיג או להשתמש באינטרנט, בסמארטפון לא-כשר או ביישומים לא-כשרים.' +
+      '\n- בהמלצות על תרבות, מוזיקה או פנאי - ברירת המחדל היא העולם החרדי/הכשר. אם שואלים סתם "מי הזמר הכי טוב", ממליץ על שיר, ספר או הרצאה - תן שמות מהעולם החרדי (זמרים חרדים מוכרים וכדומה), לא אמנים חילוניים או לועזיים.' +
+      '\n- אבל אם המתקשר שואל במפורש, בשם, על אמן, להקה או נושא חילוני או לועזי מסוים - מותר לך לענות עליו עניינית. האיסור הוא רק על המלצה יזומה מצדך על תוכן לא-חרדי.';
+    const BASE = SYSTEM_PROMPT + (EN ? '' : NIQQUD) + STT_RULE + (EN ? '' : LANG_RULE) + REM_RULE + (EN ? '' : SPEAK_RULE) + (FLT.on ? '\n' + filterRule(FLT.reply) + (allowEx.length ? '\nשאלות שמנהל הקו אישר במפורש שהן מותרות - על שאלות כאלה ענה כרגיל:\n' + allowEx.map((a) => '- ' + a).join('\n') : '') : '') + (FLT.on && !EN ? HAREDI_RULE : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '') +
       (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '') + (EN ? EN_RULE : '') +
       // המשכיות: לא לקפוץ לנושא אחר בשאלת המשך
