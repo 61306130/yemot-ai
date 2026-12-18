@@ -19,6 +19,9 @@ export const maxDuration = 60;
 
 const ASK = 'לאן נוסעים? אמרו מאיפה לאיפה, למשל: מהתחנה המרכזית בירושלים לעזריאלי בתל אביב. ' +
   'אפשר גם לשמור מקום, למשל: תשמור את רחוב הרצל 5 בירושלים בתור בית. דברו אחרי הצליל, ובסיום הקישו סולמית.';
+const ASK_FROM = 'מאיפה אתם רוצים לנסוע? אמרו את מקום המוצא עם שם העיר. אפשר גם לומר מתי, למשל בעוד שעה, או בשמונה בבוקר. ' +
+  'אפשר גם לשמור מקום, למשל: תשמור את רחוב הרצל 5 בירושלים בתור בית. דברו אחרי הצליל, ובסיום הקישו סולמית.';
+const ASK_TO = 'ולאן אתם רוצים להגיע? אמרו את היעד עם שם העיר, דברו אחרי הצליל, ובסיום הקישו סולמית.';
 const SEARCHING = 'מחפש מסלולים';
 const NAV_KEYS = 'לשמיעה חוזרת ועדכון, הקישו 2. לשלב הקודם, הקישו 3. לסיום, הקישו 9.';
 
@@ -56,80 +59,90 @@ async function handle(request) {
   try {
     let trip = (await loadTrip(phone)) || {};
 
-    // ---------- כניסה לשלוחה ----------
+    // ---------- כניסה לשלוחה: שואלים קודם מאיפה ----------
     if (!n) {
       if (trip.stage === 'nav') {
         trip.pending = 'resume';
         await saveTrip(phone, trip);
         return reply(tapRead([await dyn(`יש לכם נסיעה פעילה אל ${trip.dest}. להמשך הנסיעה, הקישו 1. לנסיעה חדשה, הקישו 2.`)], next));
       }
-      trip = { pending: 'ask' };
+      trip = { pending: 'askfrom' };
       await saveTrip(phone, trip);
-      return reply(recordRead([await fixed(ASK)], next));
+      return reply(recordRead([await fixed(ASK_FROM)], next));
     }
 
     // ---------- המשך נסיעה קיימת ----------
     if (trip.pending === 'resume') {
       if (input === '1') {
-        // חוזרים למצב ניווט - מכאן ההקשות הבאות מתקדמות בשלבים
         trip.pending = 'nav';
         trip.idle = 0;
         await saveTrip(phone, trip);
         return navReply(trip, phone, next, dyn, true, '', fixed);
       }
-      trip = { pending: 'ask' };
+      trip = { pending: 'askfrom' };
       await saveTrip(phone, trip);
-      return reply(recordRead([await fixed(ASK)], next));
+      return reply(recordRead([await fixed(ASK_FROM)], next));
     }
 
-    // ---------- התקבלה הקלטה: קודם הודעת "רגע", ואז העבודה עצמה ----------
-    if (trip.pending === 'ask') {
-      if (input === 'None' || !input) return reply(recordRead([await fixed(ASK)], next));
-      trip.rec = input;
-      trip.pending = 'searching';
+    // ---------- מקום המוצא: מקליטים, מזהים, ומוודאים שקיים ----------
+    if (trip.pending === 'askfrom') {
+      if (input === 'None' || !input) return reply(recordRead([await fixed(ASK_FROM)], next));
+      const r = await resolveOne(input, p.ApiExtension, phone, 'from');
+      if (r.saved) { // נשמר מקום - שואלים שוב מאיפה
+        await saveTrip(phone, { pending: 'askfrom' });
+        return reply(recordRead([await dyn(r.say), await fixed('עכשיו, מאיפה אתם רוצים לנסוע? אמרו את מקום המוצא אחרי הצליל, ובסיום סולמית.')], next));
+      }
+      if (r.notfound || r.say) {
+        await saveTrip(phone, { pending: 'askfrom' });
+        return reply(recordRead([await dyn(r.notfound ? `לא מצאתי את ${r.label || 'המקום'}. נסו שוב, ואמרו גם את שם העיר.` : r.say), await fixed('אמרו את מקום המוצא אחרי הצליל, ובסיום סולמית.')], next));
+      }
+      trip = { pending: 'askto', fromPlace: r.place, origin: r.place.name, when: r.when || null };
       await saveTrip(phone, trip);
-      // החיפוש מתחיל מיד ברקע, והמתקשר שומע "מחפש מסלולים" ומנגינה בזמן שהוא רץ
-      const jobKey = `tsearch:${callId}:${input}`;
+      return reply(recordRead([await dyn(`מצאתי: ${r.place.name}.`), await fixed(ASK_TO)], next));
+    }
+
+    // ---------- היעד: מקליטים, מזהים, ומוודאים שקיים ----------
+    if (trip.pending === 'askto') {
+      if (input === 'None' || !input) return reply(recordRead([await fixed(ASK_TO)], next));
+      const r = await resolveOne(input, p.ApiExtension, phone, 'to');
+      if (r.notfound || r.say) {
+        await saveTrip(phone, { ...trip, pending: 'askto' });
+        return reply(recordRead([await dyn(r.notfound ? `לא מצאתי את ${r.label || 'היעד'}. נסו שוב, ואמרו גם את שם העיר.` : r.say), await fixed('אמרו את היעד אחרי הצליל, ובסיום סולמית.')], next));
+      }
+      // יש מוצא ויעד מאומתים - מתכננים מסלול (איטי, עם מנגינת המתנה)
+      const jobKey = `tplan:${callId}:${n}`;
+      trip = { ...trip, pending: 'planning', toPlace: r.place, dest: r.place.name, planJob: jobKey };
+      await saveTrip(phone, trip);
       await saveState(jobKey, { status: 'working', at: Date.now() });
-      const work = search(input, p.ApiExtension, phone)
+      const work = plan(trip.fromPlace, r.place, trip.when, phone)
         .then((result) => saveState(jobKey, { status: 'done', result, at: Date.now() }))
         .catch((e) => saveState(jobKey, { status: 'error', error: String(e?.message || e).slice(0, 200), at: Date.now() }));
       waitUntil(work);
-      // תשובה מהירה (מקום שמור, לא הובן) - בלי מנגינה בכלל
-      const quick = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 1800))]);
+      const quick = await Promise.race([work.then(() => true), new Promise((r2) => setTimeout(() => r2(false), 1500))]);
       if (quick) return reply(tapRead([await fixed(SEARCHING)], next, 1));
       const music = await holdMusic(undefined, { round: 1 }).catch(() => null);
       return reply(tapRead([await fixed(SEARCHING), ...(music ? [music] : [])], next, 1));
     }
 
-    if (trip.pending === 'searching') {
-      // מחכים לחיפוש שרץ ברקע: עד ~7 שניות, ואם עוד לא הסתיים - עוד סיבוב מנגינה
-      const jobKey = `tsearch:${callId}:${trip.rec}`;
+    // ---------- המתנה לתכנון המסלול ----------
+    if (trip.pending === 'planning') {
+      const jobKey = trip.planJob;
       let job = await loadState(jobKey).catch(() => null);
-      for (let i = 0; job?.status === 'working' && i < 8; i++) {
-        await new Promise((r) => setTimeout(r, 900));
-        job = await loadState(jobKey).catch(() => null);
-      }
+      for (let i = 0; job?.status === 'working' && i < 8; i++) { await new Promise((r) => setTimeout(r, 900)); job = await loadState(jobKey).catch(() => null); }
       let result;
       if (job?.status === 'done') result = job.result;
       else if (job?.status === 'working' && Date.now() - job.at < 40000) {
         const music = await holdMusic(undefined, { round: 2 }).catch(() => null);
         return reply(tapRead([music || 't-רק עוד רגע'], next, 1));
-      } else result = await search(trip.rec, p.ApiExtension, phone); // החיפוש ברקע נעצר - מחפשים כאן
-      if (result.say) {
-        // שמירת מקום / לא הובן - שואלים שוב
-        trip = { pending: 'ask' };
-        await saveTrip(phone, trip);
-        return reply(recordRead([await dyn(result.say), await fixed('לנסיעה, אמרו מאיפה לאיפה אחרי הצליל, ובסיום הקישו סולמית.')], next));
+      } else result = await plan(trip.fromPlace, trip.toPlace, trip.when, phone);
+      if (!result.options?.length) {
+        const d = trip.dest; await deleteTrip(phone);
+        return reply(`id_list_message=${await dyn(`לא מצאתי כרגע מסלול אל ${d}. נסו שוב מאוחר יותר.`)}&go_to_folder=/`);
       }
-      logSearch(phone, result).catch(() => {}); // ללוג החיפושים באתר
-      trip = {
-        pending: 'choose', options: result.options,
-        dest: result.to.name, origin: result.from.name,
-        fromPlace: result.from, toPlace: result.to,
-      };
+      logSearch(phone, { from: trip.fromPlace, to: trip.toPlace, options: result.options }).catch(() => {});
+      trip = { pending: 'choose', options: result.options, dest: trip.dest, origin: trip.origin, fromPlace: trip.fromPlace, toPlace: trip.toPlace };
       await saveTrip(phone, trip);
-      return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. אם אחד המקומות לא נכון, הקישו אפס ונסו שוב, ואמרו גם את שם העיר.')], next, 10));
+      return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. אם משהו לא נכון, הקישו אפס ונתחיל מחדש.')], next, 10));
     }
 
     // ---------- בחירת מסלול ----------
@@ -139,9 +152,9 @@ async function handle(request) {
         if (input !== '0' && input !== 'None') {
           return reply(tapRead([await dyn(`אין אפשרות מספר ${input}. ` + optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. לחיפוש חדש, הקישו אפס.')], next, 10));
         }
-        trip = { pending: 'ask' };
+        trip = { pending: 'askfrom' };
         await saveTrip(phone, trip);
-        return reply(recordRead([await fixed(ASK)], next));
+        return reply(recordRead([await fixed(ASK_FROM)], next));
       }
       trip = {
         stage: 'nav', pending: 'nav', dest: trip.dest, origin: trip.origin,
@@ -195,12 +208,12 @@ async function handle(request) {
     }
 
     // מצב לא צפוי - מתחילים מחדש
-    await saveTrip(phone, { pending: 'ask' });
-    return reply(recordRead([await fixed(ASK)], next));
+    await saveTrip(phone, { pending: 'askfrom' });
+    return reply(recordRead([await fixed(ASK_FROM)], next));
   } catch (err) {
     logError('transit', err);
-    await saveTrip(phone, { pending: 'ask' }).catch(() => {});
-    return reply(recordRead([await fixed('סליחה, הייתה תקלה. אמרו שוב מאיפה לאיפה אחרי הצליל, ובסיום הקישו סולמית.')], next));
+    await saveTrip(phone, { pending: 'askfrom' }).catch(() => {});
+    return reply(recordRead([await fixed('סליחה, הייתה תקלה. אמרו שוב מאיפה אתם רוצים לנסוע, אחרי הצליל ובסיום סולמית.')], next));
   }
 }
 
@@ -268,6 +281,43 @@ function optionsText(trip) {
 }
 
 // ---------- הבנת הבקשה, חיפוש מקומות ותכנון ----------
+// זיהוי מקום בודד (מוצא או יעד) מהקלטה, עם אימות שהוא קיים דרך geocode
+async function resolveOne(rec, ext, phone, role) {
+  const audio = await downloadRecording(rec, ext);
+  const versions = await transcribeBoth(audio, 'מקום בתחבורה ציבורית בישראל: רחוב ומספר בית, שכונה, עיר, תחנה, קניון או בית חולים' + (role === 'from' ? ', ואולי זמן יציאה' : ''));
+  if (!versions.length) return { say: 'לא שמעתי.' };
+  return resolveOneText(versions, phone, role);
+}
+async function resolveOneText(versions, phone, role) {
+  if (typeof versions === 'string') versions = [['text', versions]];
+  const text = versions.length === 1 ? versions[0][1]
+    : 'שתי גרסאות תמלול של אותה הקלטה (ייתכנו שגיאות בשמות), בחר את ההגיוני:\n' + versions.map(([w, t], i) => `גרסה ${i + 1}: ${t}`).join('\n');
+  const places = await listPlaces(phone);
+  const names = places.map((x) => x.name);
+  const system = `אתה מפענח ${role === 'from' ? 'את מקום המוצא' : 'את היעד'} לנסיעה בתחבורה ציבורית בישראל. החזר JSON בלבד.
+הטקסט מתמלול טלפוני ועלול להכיל שגיאות - תקן שמות ערים, רחובות ומקומות מוכרים לכתיב הנכון.
+החזר {"name":"שם המקום בלי העיר","city":"העיר בכתיב רשמי"${role === 'from' ? ',"when":{...} (אופציונלי)' : ''}}.
+${role === 'from' ? 'when רק אם נאמר זמן: {"inMinutes":N} עבור "בעוד שעה", או {"atTime":"HH:MM","arriveBy":false} ליציאה בשעה, {"atTime":"HH:MM","arriveBy":true} להגעה עד שעה. אם לא נאמר זמן - אל תכלול when.\n' : ''}אם המשתמש מתייחס למקום שמור (למשל "מהבית"), החזר {"saved":"שם המקום השמור בדיוק כפי שהוא ברשימה"}.
+${role === 'from' ? 'אם המשתמש מבקש לשמור מקום: {"intent":"save","name":"שם קצר כמו בית","place":{"name":"...","city":"..."}}.\n' : ''}מקומות שמורים של המשתמש: ${names.length ? names.join(', ') : 'אין'}.`;
+  const { text: raw } = await aiAnswer(system, [{ role: 'user', text }]);
+  let r; try { r = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { r = {}; }
+  if (r.intent === 'save' && r.name && r.place?.name) {
+    const place = await geocode(r.place);
+    if (!place) return { say: `לא מצאתי את הכתובת ${[r.place.name, r.place.city].filter(Boolean).join(' ')}.` };
+    await savePlace(phone, String(r.name).trim(), place);
+    return { saved: true, say: `שמרתי את ${place.name} בתור ${r.name}.` };
+  }
+  const saved = r.saved && places.find((pl) => pl.name === String(r.saved).trim());
+  const place = saved ? { name: saved.name, lat: saved.lat, lon: saved.lon }
+    : (r.name ? await geocode({ name: r.name, city: r.city || '' }) : null);
+  if (!place) return { notfound: true, label: [r.name, r.city].filter(Boolean).join(' ') };
+  return { place, when: r.when };
+}
+// תכנון מסלול בין שני מקומות מאומתים
+async function plan(from, to, when, phone) {
+  const options = await planTrip(from, to, parseWhen(when));
+  return { options };
+}
 async function search(rec, ext, phone) {
   const audio = await downloadRecording(rec, ext);
   const t0 = Date.now();
