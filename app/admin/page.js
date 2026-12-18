@@ -1552,8 +1552,8 @@ function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['reminders', '⏰ תזכורות'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'reminders' ? <Reminders {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
     </>
   );
 }
@@ -1628,6 +1628,38 @@ function InboxActions({ phone, api, notify, onManage }) {
             <button className="btn sm" disabled={!reply.trim() || !!busy} onClick={() => run('reply', { text: reply }, 'rp')}>{busy === 'rp' ? <span className="spin" /> : 'שלח דרך בוטי'}</button>
           </span>
         </div>)}
+    </div>
+  );
+}
+
+function Reminders({ api, notify }) {
+  const [d, reload, err] = useLoad(() => api('reminders'), [api]);
+  const [busy, setBusy] = useState('');
+  const act = async (k, fn) => { setBusy(k); try { await fn(); } catch (e) { notify(e.message, 'err'); } setBusy(''); };
+  if (err) return <Empty icon="⏰" text={'שגיאה: ' + err} />;
+  if (!d) return <div style={{ padding: 20, textAlign: 'center' }}><span className="spin" /></div>;
+  const list = d.reminders || [];
+  const fmt = (at, daily) => { const t = new Date(at); const hm = t.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }); return daily ? `כל יום ב-${hm}` : `${t.toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric' })}, ${hm}`; };
+  return (
+    <div>
+      <div className="mt" style={{ fontSize: 13, margin: '4px 0 12px' }}>כל התזכורות (הצינתוקים) הפעילות, חד-פעמיות וקבועות. אפשר לבטל תזכורת או לחסום משתמש מתזכורות.</div>
+      {!list.length ? <Empty icon="⏰" text="אין תזכורות פעילות" /> : (
+        <div style={{ display: 'grid', gap: 8 }}>
+          {list.map((r) => (
+            <div key={r.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 12, padding: '10px 12px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{r.text} {r.daily ? '🔁' : ''}</div>
+                <div className="mt" style={{ fontSize: 12 }}>{fmt(r.at, r.daily)} · {r.name || 'ללא שם'} · {r.phone?.startsWith('hidden') ? 'חסוי' : fmtPhone(r.phone)}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                <button className="btn sm" disabled={!!busy} onClick={() => act('c' + r.id, async () => { await api('reminders/cancel', { method: 'POST', body: { id: r.id } }); notify('התזכורת בוטלה'); reload(); })}>{busy === 'c' + r.id ? <span className="spin" /> : 'ביטול'}</button>
+                {r.phone && !r.phone.startsWith('hidden') && (
+                  <button className="btn sm" disabled={!!busy} onClick={() => act('b' + r.phone, async () => { await api('reminders/block', { method: 'POST', body: { phone: r.phone, blocked: true } }); notify('המשתמש נחסם מתזכורות'); reload(); })}>{busy === 'b' + r.phone ? <span className="spin" /> : 'חסימה'}</button>)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -125,6 +125,9 @@ async function handle(request, ctx, internal = false) {
     if (path === 'pulse') { const { pulse } = await import('../../../lib/admin.js'); return json(await pulse()); }
     if (path === 'systems' && method === 'GET') return json({ systems: await listSystems() });
     if (path === 'systems/users' && method === 'GET') return json({ users: await systemUsers(new URL(request.url).searchParams.get('did')) });
+    if (path === 'reminders' && method === 'GET') { const R = await import('../../../lib/reminders.js'); return json({ reminders: await R.allActive() }); }
+    if (path === 'reminders/cancel' && method === 'POST') { const R = await import('../../../lib/reminders.js'); const { id } = await body(request); return json({ ok: (await R.cancelById(id)) > 0 }); }
+    if (path === 'reminders/block' && method === 'POST') { const R = await import('../../../lib/reminders.js'); const { phone, blocked } = await body(request); await R.setReminderBlocked(phone, !!blocked); return json({ ok: true }); }
     if (path === 'systems/status' && method === 'POST') {
       const { did, status } = await body(request);
       await setSystemStatus(String(did), status);
