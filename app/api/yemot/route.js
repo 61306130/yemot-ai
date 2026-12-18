@@ -642,6 +642,8 @@ async function handle(request, { mode = '' } = {}) {
     const blockNow = async (why, cat = '') => {
       const soft = SOFT_CATS.has(cat); // מדיה / לא מובן - בלי פסילה
       logError('filter', `${why}${soft ? ' (בלי פסילה)' : ''} · ${phone} · ${transcript.slice(0, 200)}`);
+      // שמירת ההודעה החסומה לניטור (לא מדיה/לא-מובן). נמחקת אוטומטית אחרי תקופה
+      if (!soft) waitUntil((async () => { const { saveBlocked } = await import('../../../lib/blocked.js'); await saveBlocked({ phone, text: transcript, cat, audio: recRef(p[`rec${n}`], p.ApiExtension) }); })().catch(() => {}));
       const n2 = soft ? 0 : await addStrike(phone);
       if (n2 >= STRIKES_PER_DAY) return reply(`id_list_message=${await say(lockedText(), { cache: true })}&go_to_folder=/`);
       const msgs = await Promise.all([

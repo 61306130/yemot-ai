@@ -128,6 +128,22 @@ async function handle(request, ctx, internal = false) {
     if (path === 'reminders' && method === 'GET') { const R = await import('../../../lib/reminders.js'); return json({ reminders: await R.allActive() }); }
     if (path === 'reminders/cancel' && method === 'POST') { const R = await import('../../../lib/reminders.js'); const { id } = await body(request); return json({ ok: (await R.cancelById(id)) > 0 }); }
     if (path === 'reminders/block' && method === 'POST') { const R = await import('../../../lib/reminders.js'); const { phone, blocked } = await body(request); await R.setReminderBlocked(phone, !!blocked); return json({ ok: true }); }
+    if (path === 'blocked' && method === 'GET') { const B = await import('../../../lib/blocked.js'); return json({ blocked: await B.listBlocked(200) }); }
+    if (path === 'blocked/delete' && method === 'POST') { const B = await import('../../../lib/blocked.js'); const { id } = await body(request); await B.deleteBlocked(id); return json({ ok: true }); }
+    if (path === 'blocked/audio' && method === 'GET') {
+      const B = await import('../../../lib/blocked.js');
+      const ref = await B.blockedAudioRef(new URL(request.url).searchParams.get('id')).catch(() => null);
+      if (!ref) return json({ ok: false, error: 'אין הקלטה' }, 404);
+      const { sql } = await import('../../../lib/db.js');
+      const [did, fpath] = String(ref).split('|');
+      const main = String(process.env.YEMOT_TOKEN || '');
+      let tok = main.split(':')[0] === did ? main : '';
+      if (!tok) { const [s] = await sql`select password from systems where did = ${did}`.catch(() => []); if (s?.password) tok = `${did}:${s.password}`; }
+      if (!tok) return json({ ok: false, error: 'אין גישה למערכת' }, 404);
+      const yr = await fetch(`https://www.call2all.co.il/ym/api/DownloadFile?token=${encodeURIComponent(tok)}&path=${encodeURIComponent('ivr2:' + fpath)}`, { signal: AbortSignal.timeout(30000) }).catch(() => null);
+      if (!yr || !yr.ok || /json/.test(yr.headers.get('content-type') || '')) return json({ ok: false, error: 'ההקלטה כבר לא נמצאת בימות' }, 404);
+      return new Response(yr.body, { headers: { 'content-type': 'audio/wav', 'cache-control': 'private, max-age=3600' } });
+    }
     if (path === 'systems/status' && method === 'POST') {
       const { did, status } = await body(request);
       await setSystemStatus(String(did), status);

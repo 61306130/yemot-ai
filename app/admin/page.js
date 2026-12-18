@@ -1552,8 +1552,8 @@ function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['reminders', '⏰ תזכורות'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'reminders' ? <Reminders {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['reminders', '⏰ תזכורות'], ['blocked', '🚫 הודעות חסומות'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'reminders' ? <Reminders {...props} /> : sub === 'blocked' ? <Blocked {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
     </>
   );
 }
@@ -1628,6 +1628,42 @@ function InboxActions({ phone, api, notify, onManage }) {
             <button className="btn sm" disabled={!reply.trim() || !!busy} onClick={() => run('reply', { text: reply }, 'rp')}>{busy === 'rp' ? <span className="spin" /> : 'שלח דרך בוטי'}</button>
           </span>
         </div>)}
+    </div>
+  );
+}
+
+const BLOCK_CAT = { sexual: 'תוכן מיני', violence: 'אלימות', hate: 'שנאה', weapons: 'נשק', drugs: 'סמים', crime: 'עבירה', selfharm: 'פגיעה עצמית', child: 'קטינים', profanity: 'ניבול פה', other: 'אחר' };
+function Blocked({ api, notify }) {
+  const [d, reload, err] = useLoad(() => api('blocked'), [api]);
+  const [busy, setBusy] = useState('');
+  const [playing, setPlaying] = useState('');
+  const act = async (k, fn) => { setBusy(k); try { await fn(); } catch (e) { notify(e.message, 'err'); } setBusy(''); };
+  if (err) return <Empty icon="🚫" text={'שגיאה: ' + err} />;
+  if (!d) return <div style={{ padding: 20, textAlign: 'center' }}><span className="spin" /></div>;
+  const list = d.blocked || [];
+  return (
+    <div>
+      <div className="mt" style={{ fontSize: 13, margin: '4px 0 12px' }}>הודעות שבוטי חסם בגלל תוכן לא ראוי, לניטור. נשמרות 30 יום ואז נמחקות אוטומטית.</div>
+      {!list.length ? <Empty icon="🚫" text="אין הודעות חסומות" /> : (
+        <div style={{ display: 'grid', gap: 8 }}>
+          {list.map((b) => (
+            <div key={b.id} style={{ background: 'var(--panel2)', border: '1px solid var(--line)', borderRadius: 12, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600 }}>{b.text || '(ללא טקסט)'}</div>
+                  <div className="mt" style={{ fontSize: 12, marginTop: 3 }}>
+                    <b style={{ color: 'var(--warn)' }}>{BLOCK_CAT[b.cat] || b.cat || 'חסום'}</b> · {b.name || 'ללא שם'} · {b.phone?.startsWith('hidden') ? 'חסוי' : fmtPhone(b.phone)} · {timeAgo(b.created_at)}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'start' }}>
+                  <button className="btn sm" disabled={!!busy} onClick={() => act('d' + b.id, async () => { await api('blocked/delete', { method: 'POST', body: { id: b.id } }); notify('נמחק'); reload(); })}>{busy === 'd' + b.id ? <span className="spin" /> : '🗑'}</button>
+                </div>
+              </div>
+              {b.audio && <div style={{ marginTop: 8 }}><RecPlay api={api} src={`blocked/audio?id=${b.id}`} label="🎧 השמעת ההקלטה" /></div>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
