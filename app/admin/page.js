@@ -1189,6 +1189,8 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
   const off = new Set(x.services_off || []);
   const run = async (k, fn) => { setBusy(k + x.did); try { await fn(); } catch (e) { notify(e.message, 'err'); } setBusy(''); };
   const loadLive = () => run('live', async () => setLive(await api(`systems/live?did=${x.did}`)));
+  const [users, setUsers] = useState(null);
+  const loadUsers = () => run('users', async () => setUsers((await api(`systems/users?did=${x.did}`)).users || []));
   const toggleSvc = (k) => run('svc', async () => {
     const next = new Set(off); next.has(k) ? next.delete(k) : next.add(k);
     await api('systems/services', { method: 'POST', body: { did: x.did, off: [...next] } });
@@ -1225,6 +1227,24 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
         <KV k="הוקמה" v={new Date(x.created_at).toLocaleDateString('he-IL')} />
         <KV k="שימוש אחרון" v={x.last_seen ? timeAgo(x.last_seen) : 'עוד לא'} />
         <div style={{ marginTop: 8 }}><MiniBars data={x.byDay || []} labels={dayLabels} every={3} /></div>
+      </div>
+      <div style={box}>
+        <H>👥 המשתמשים במערכת</H>
+        <div className="mt" style={{ fontSize: 12, marginBottom: 8 }}>כל מי שהשתמש במערכת הזו. השם מתעדכן אוטומטית כשמשנים אותו בכרטיס המשתמש.</div>
+        {!users && <button className="btn sm" disabled={!!busy} onClick={loadUsers}>{busy === 'users' + x.did ? <span className="spin" /> : 'הצגת רשימת המשתמשים'}</button>}
+        {users && (users.length === 0
+          ? <div className="mt" style={{ fontSize: 13 }}>אין עדיין משתמשים.</div>
+          : <>
+              <div className="mt" style={{ fontSize: 12, marginBottom: 6 }}>{users.length} משתמשים, מהאחרון שהתקשר:</div>
+              <div style={{ maxHeight: 280, overflow: 'auto' }}>
+                {users.map((u) => (
+                  <div key={u.phone} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, padding: '5px 0', borderBottom: '1px solid var(--line)' }}>
+                    <span><b>{u.name || 'ללא שם'}</b> {u.blocked ? '🚫' : ''}<br /><span className="mt" style={{ fontSize: 11 }}>{fmtPhone(u.phone)}</span></span>
+                    <span style={{ textAlign: 'left' }} className="mt">{u.calls} שיחות<br /><span style={{ fontSize: 11 }}>{u.last_at ? timeAgo(u.last_at) : ''}</span></span>
+                  </div>
+                ))}
+              </div>
+            </>)}
       </div>
       <div style={box}>
         <H>🎛️ שירותים במערכת</H>

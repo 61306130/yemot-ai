@@ -16,7 +16,7 @@ import { runCleanup } from '../../../lib/cleanup.js';
 import { warmVoting } from '../../../lib/voting-voice.js';
 import { bg } from '../../../lib/bg.js';
 import { geminiKeyCount, groqKeyCount, diagnose } from '../../../lib/ai.js';
-import { listSystems, setSystemStatus, deleteSystem, systemsMonitor, checkSystem, checkAllSystems, refreshAllSystems, renewSystemAddress } from '../../../lib/systems.js';
+import { listSystems, setSystemStatus, deleteSystem, systemsMonitor, checkSystem, checkAllSystems, refreshAllSystems, renewSystemAddress, systemUsers } from '../../../lib/systems.js';
 import { hasDb as dbOn, sql } from '../../../lib/db.js';
 
 export const dynamic = 'force-dynamic';
@@ -124,6 +124,7 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'pulse') { const { pulse } = await import('../../../lib/admin.js'); return json(await pulse()); }
     if (path === 'systems' && method === 'GET') return json({ systems: await listSystems() });
+    if (path === 'systems/users' && method === 'GET') return json({ users: await systemUsers(new URL(request.url).searchParams.get('did')) });
     if (path === 'systems/status' && method === 'POST') {
       const { did, status } = await body(request);
       await setSystemStatus(String(did), status);
