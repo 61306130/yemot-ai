@@ -47,7 +47,8 @@ async function handle(request) {
   try {
     // הרשאה: רק לפי מספר הטלפון המזוהה של השיחה
     const [role] = me && hasDb ? await sql`select is_admin from callers where phone = ${me}`.catch(() => []) : [];
-    if (!role?.is_admin) return reply(`id_list_message=${await fixed('השלוחה הזו למנהלים בלבד.')}&go_to_folder=/`);
+    // שלוחה מוסתרת: מי שאינו מנהל לא ידע שהיא קיימת - חוזר ישר לתפריט בלי שום הודעה
+    if (!role?.is_admin) return reply('go_to_folder=/');
 
     let st = (n && (await loadState(key))) || null;
     const askPhone = async (pre = []) => {

@@ -494,6 +494,7 @@ async function handle(request, { mode = '' } = {}) {
   }
 
   // מגבלת שאלות יומית לכל מתקשר: רגיל 20, ומי שפתח מערכת משלו 40
+  let quotaInfo = ''; // נמסר ל-AI כדי שיוכל לענות בכנות על "יש הגבלה?/כמה נשאר לי?"
   try {
     const cfgL = await getSettings().catch(() => ({}));
     const baseLimit = Number(cfgL['bot.dailyLimit']) || 0;
@@ -513,6 +514,9 @@ async function handle(request, { mode = '' } = {}) {
         where phone = ${phone} and role = 'user' and created_at > date_trunc('day', now() at time zone 'Asia/Jerusalem') at time zone 'Asia/Jerusalem'`.catch(() => [{ n: 0 }]);
       // מעבר למגבלה היומית - השאלה יורדת מהחבילה
       if (today >= dayLimit && today < limit) await usePool(phone).catch(() => {});
+      // מידע מכסה ל-AI: שהבוט יענה נכון אם ישאלו אם יש הגבלה / כמה נשאר (כולל השאלה הנוכחית)
+      quotaInfo = `\n\nמכסת השאלות של המתקשר הזה: ${limit} שאלות ביום. הוא שאל היום ${today + 1} (כולל השאלה הזו), נשארו לו ${Math.max(0, limit - today - 1)}. ` +
+        `אם הוא שואל אם יש הגבלה על מספר השאלות, או כמה שאלות נשארו לו - אמור לו בבירור שיש מכסה יומית, ומה המספר המדויק שנשאר לו (${Math.max(0, limit - today - 1)}). לעולם אל תאמר שאין הגבלה.`;
       if (today >= limit) {
         if (owner) {
           return reply(tapRead([await say(
@@ -672,7 +676,10 @@ async function handle(request, { mode = '' } = {}) {
       'The question came from automatic speech recognition of a phone call, so understand it by context.';
     const BASE = SYSTEM_PROMPT + (EN ? '' : NIQQUD) + STT_RULE + (EN ? '' : LANG_RULE) + REM_RULE + (EN ? '' : SPEAK_RULE) + (FLT.on ? '\n' + filterRule(FLT.reply) + (allowEx.length ? '\nשאלות שמנהל הקו אישר במפורש שהן מותרות - על שאלות כאלה ענה כרגיל:\n' + allowEx.map((a) => '- ' + a).join('\n') : '') : '') + (st['bot.prompt'] ? '\n\nהוראות נוספות מהמנהל:\n' + st['bot.prompt'] : '') +
       (isAdmin ? '\n\nהמתקשר הזה הוא מנהל הקו (זוהה לפי מספר הטלפון שלו במערכת). ענה לו באופן ענייני ומלא.' : '') +
-      (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '') + (EN ? EN_RULE : '');
+      (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '') + (EN ? EN_RULE : '') +
+      // המשכיות: לא לקפוץ לנושא אחר בשאלת המשך
+      '\nההודעות שלמעלה הן שיחה אחת מתמשכת עם אותו מתקשר. כשהוא שואל שאלת המשך (למשל "ולמה", "אז מה כדאי", "תן דוגמה", "ומה עם", "בכמה"), המשך בדיוק באותו נושא מהתשובה הקודמת שלך, ואל תקפוץ לנושא אחר. אם לא ברור על מה ההמשך, הסתמך על מה שאמרת לאחרונה.' +
+      quotaInfo;
     const searchOn = st['bot.search'] !== false;
     const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));
     let { text: answer, provider: aiBy } = forceSearch
