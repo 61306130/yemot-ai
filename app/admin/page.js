@@ -2050,7 +2050,7 @@ function BotUsers({ api, notify }) {
     <>
       <Head title="משתמשי הבוט" sub="שלוחה 1 · חיפוש לפי שם או מספר טלפון" />
       <div className="grid cols wide">
-        <div className="card glass">
+        <div className="card glass" style={{ order: 2 }}>
           {sel && prof === null ? <Loading /> : !sel ? <Empty icon="🔎" text="בחרו משתמש מהרשימה כדי לראות את הנתונים שלו" /> : !c ? <Empty text="המשתמש לא נמצא" /> : (
             <>
               <div className="ch">
@@ -2082,6 +2082,17 @@ function BotUsers({ api, notify }) {
                 <div className="stat glass" style={{ padding: 14 }}><div className="v" style={{ fontSize: 15 }}>{timeAgo(c.last_call_at)}</div><div className="l">שיחה אחרונה</div></div>
               </div>
               <EntryLog entries={prof.entries || []} />
+              {prof.profileData && (prof.profileData.city || prof.profileData.age || prof.profileData.gender || prof.profileData.interests?.length || prof.profileData.notes) && (
+                <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 12, background: 'var(--panel2)' }}>
+                  <h4 style={{ margin: '0 0 8px' }}>🧩 פרופיל <span className="mt" style={{ fontWeight: 400 }}>· נלמד אוטומטית מהשיחות</span></h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 13 }}>
+                    {prof.profileData.city && <span className="tag">עיר: {prof.profileData.city}</span>}
+                    {prof.profileData.age && <span className="tag">גיל: {prof.profileData.age}</span>}
+                    {prof.profileData.gender && <span className="tag">{prof.profileData.gender === 'm' ? 'זכר' : prof.profileData.gender === 'f' ? 'נקבה' : prof.profileData.gender}</span>}
+                    {(prof.profileData.interests || []).map((it, i) => <span key={i} className="tag ok">{it}</span>)}
+                  </div>
+                  {prof.profileData.notes && <div className="mt" style={{ fontSize: 12.5, marginTop: 8 }}>{prof.profileData.notes}</div>}
+                </div>)}
               {(prof.names || []).length > 0 && (
                 <div style={{ marginTop: 14 }}>
                   <h4 style={{ margin: '6px 0 8px' }}>📝 היסטוריית שמות <span className="mt">· {prof.names.length}</span></h4>
@@ -2157,7 +2168,7 @@ function BotUsers({ api, notify }) {
             </>
           )}
         </div>
-        <div className="card glass">
+        <div className="card glass" style={{ order: 1 }}>
           <div style={{ position: 'relative', marginBottom: 12 }}>
             <input className="inp" style={{ paddingInlineStart: 40 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי שם או מספר טלפון" />
             <span style={{ position: 'absolute', insetInlineStart: 13, top: 12, color: 'var(--muted)' }}><Icon d={I.search} s={18} /></span>

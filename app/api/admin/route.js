@@ -263,9 +263,11 @@ async function handle(request, ctx, internal = false) {
         const invitedList = await sql`select r.new_phone as phone, coalesce(c.name, '') as name, r.at from referrals r left join callers c on c.phone = r.new_phone where r.ref_phone = ${phone} order by r.at desc limit 30`.catch(() => []);
         const invitedByName = refs?.invitedBy ? (await sql`select name from callers where phone = ${refs.invitedBy}`.catch(() => []))[0]?.name || '' : '';
         const { nameRecordings } = await import('../../../lib/names.js');
+        const profileData = await (await import('../../../lib/profiles.js')).getProfile(phone).catch(() => null);
         return json({ profile: prof && { ...prof, caller: { ...prof.caller, name_bad: await nameBadOf(phone).catch(() => false) }, names: await nameHistory(phone).catch(() => []),
           nameRecs: await nameRecordings(phone).catch(() => []),
           grants: await listGrants(phone).catch(() => []), bonus: await bonusToday(phone).catch(() => ({ daily: 0, pool: 0 })),
+          profileData,
           referral: refs && { ...refs, invitedByName, invitedList } } });
       }
       const { callerCounts } = await import('../../../lib/admin.js');
