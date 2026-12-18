@@ -9,7 +9,8 @@ import { resolveSystem, enterSystem, SERVICES } from '../../../lib/systems.js';
 export const dynamic = 'force-dynamic';
 
 // לאן כל מקש מוביל (כמו בתפריט הרגיל של המערכת הראשית)
-const ROUTES = { 1: '/1', 2: '/2', 3: '/3', 4: '/4', 5: '/5', 6: '/6', 7: '/7', 8: '/8', 9: '/9', 0: '/0', '*': '/Star', '#': '/Hash' };
+// 9 = מערכת השירים המוסתרת של המנהל. סולמית = שלוחת ההסבר (Info). "חזרה למיקום אחרון" עברה ל-8 ואז סולמית.
+const ROUTES = { 1: '/1', 2: '/2', 3: '/3', 4: '/4', 5: '/5', 6: '/6', 7: '/7', 8: '/8', 9: '/9', 0: '/0', '*': '/Star', '#': '/Info' };
 const MENU_FILE = 'f-/M1000'; // קובץ הקול של התפריט הראשי
 
 async function handle(request) {
