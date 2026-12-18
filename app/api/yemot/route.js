@@ -625,6 +625,9 @@ async function handle(request, { mode = '' } = {}) {
       : {};
     const isAdmin = Boolean(role.is_admin);
     const exempt = Boolean(role.no_filter) || isAdmin;
+    // פרופיל כללי של המתקשר (לא-פולשני) - להתאמת התשובות
+    const { getProfile, profileText, learnProfile } = await import('../../../lib/profiles.js');
+    const prof = !SEARCH && hasDb && !phone.startsWith('hidden') ? await getProfile(phone).catch(() => null) : null;
     // ---- תזכורות בצינתוק ("תזכיר לי ב-5 להתפלל") ----
     if (!SEARCH && !phone.startsWith('hidden')) {
       const rem = await reminderTurn({ transcript, phone, callId, n, sys, did: p.ApiDID || p.ApiRealDID || '' }).catch((e) => { logError('reminder', e); return null; });
@@ -711,6 +714,7 @@ async function handle(request, { mode = '' } = {}) {
       (!SEARCH && hasDb ? await promptNotices(phone).catch(() => '') : '') + (EN ? EN_RULE : '') +
       // המשכיות: לא לקפוץ לנושא אחר בשאלת המשך
       '\nההודעות שלמעלה הן שיחה אחת מתמשכת עם אותו מתקשר. כשהוא שואל שאלת המשך (למשל "ולמה", "אז מה כדאי", "תן דוגמה", "ומה עם", "בכמה"), המשך בדיוק באותו נושא מהתשובה הקודמת שלך, ואל תקפוץ לנושא אחר. אם לא ברור על מה ההמשך, הסתמך על מה שאמרת לאחרונה.' +
+      (prof && profileText(prof) ? `\n\nמה שידוע לך על המתקשר הזה (לשימוש טבעי בלבד - אל תחשוף שיש לך פרופיל ואל תחקור): ${profileText(prof)}. השתמש בזה רק כשזה עוזר להתאים את התשובה.` : '') +
       quotaInfo;
     const searchOn = st['bot.search'] !== false;
     const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));
@@ -787,6 +791,8 @@ async function handle(request, { mode = '' } = {}) {
     memory.set(callId, mem.slice(-20));
     if (hasDb) {
       await saveTurn(callId, phone, transcript, answerPlain, recRef(p[`rec${n}`], p.ApiExtension)).catch((e) => console.error('saveTurn:', e));
+      // לימוד פרופיל ברקע (לא מעכב): פרטים כלליים חדשים מהשיחה
+      if (!SEARCH && !phone.startsWith('hidden')) waitUntil(learnProfile(phone, [...convo, { role: 'model', text: answerPlain }], prof).catch(() => {}));
     }
 
     // התשובה בקול טבעי (קובץ קבוע לכל שיחה), והשאלה הבאה מהמטמון
