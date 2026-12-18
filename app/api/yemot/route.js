@@ -444,6 +444,7 @@ async function handle(request, { mode = '' } = {}) {
   if (n === 0) {
     const cfg = await getSettings().catch(() => ({}));
     let greeting = cfg['bot.greeting'] || 'שלום, כאן בוטי העוזר החכם! שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.';
+    let nudge = '';
     if (hasDb) {
       try {
         const { caller, previousMessages } = await startCall(callId, phone);
@@ -473,6 +474,19 @@ async function handle(request, { mode = '' } = {}) {
           const name = first ? ` ${first}` : '';
           greeting = `שלום${name}, במה אפשר לעזור היום? שאלו אחרי הצליל, ובסיום הקישו סולמית.`;
         }
+        // משתמש ותיק (לפי כמות שימוש) בלי מספר אישי - דחיפה לפתוח אחד, פעם בכמה ימים, בלי אפשרות דילוג
+        if (!SEARCH && previousMessages >= 40) {
+          try {
+            const owner = await isSystemOwner(phone).catch(() => false);
+            const nk = `nudge-${phone}`;
+            const last = (await loadState(nk).catch(() => null))?.at || 0;
+            if (!owner && Date.now() - last > 4 * 86400000) {
+              await saveState(nk, { at: Date.now() }).catch(() => {});
+              nudge = 'לפני הכול, הודעה חשובה. אתם מתקשרים הרבה לבוטי, ואנחנו שמחים על זה. שימו לב: המספר שאתם מתקשרים ממנו עלול להיחסם בעתיד. ' +
+                'מומלץ מאוד לפתוח מספר אישי משלכם, בחינם לגמרי, כדי לשמור על הגישה שלכם לבוטי. כדי לפתוח, הקישו כוכבית בתפריט הראשי של הקו.';
+            }
+          } catch {}
+        }
       } catch (e) {
         console.error('startCall:', e);
       }
@@ -488,6 +502,8 @@ async function handle(request, { mode = '' } = {}) {
         const cut = greeting.search(/[!.?]/);
         greeting = cut > 0 && cut < 45 ? `${greeting.slice(0, cut + 1)} ${news} ${greeting.slice(cut + 1).trim()}` : `${news} ${greeting}`;
       }
+      // דחיפת ותיקים לפתוח מספר אישי - לפני הברכה
+      if (nudge) greeting = `${nudge} ${greeting}`;
       // הודעה אישית מההנהלה - ראשונה, לפני הכול, עם פתיח ברור כדי שלא תיבלע
       const { managementMessages } = await import('../../../lib/notices.js');
       const mgmt = await managementMessages(phone).catch(() => '');
