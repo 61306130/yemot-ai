@@ -60,7 +60,7 @@ const CHOICES = {
   9: { he: 'אוקראינית', en: 'Ukrainian', code: 'uk' },
 };
 const listChoices = () => Object.entries(CHOICES).map(([k, l]) => `${l.he}, ${k}.`).join(' ');
-const selText = (which) => `${which === 'from' ? 'מאיזו שפה לתרגם' : 'לאיזו שפה לתרגם'}? הקישו את המספר של השפה. ${listChoices()} לשפה אחרת שלא ברשימה, הקישו 0 ואמרו אותה.`;
+const selText = (which) => `${which === 'from' ? 'מאיזו שפה לתרגם' : 'לאיזו שפה לתרגם'}? הקישו את המספר של השפה. ${listChoices()} לשפה אחרת שלא ברשימה, הקישו 9 ואמרו אותה. לחזרה לתפריט הראשי, הקישו 0.`;
 const PICK = 'אמרו את שם השפה, למשל אנגלית, או רוסית. דברו אחרי הצליל, ובסיום הקישו סולמית.';
 
 const voiceOf = (l) => (l.code === 'he' ? undefined : VOICES[l.code] || null);
@@ -126,7 +126,8 @@ async function handle(request) {
         if (silent >= 3) return reply(`id_list_message=${await heb('לא נבחרה שפה. להתראות!')}&go_to_folder=/`);
         return askSel(which, [await heb('לא שמעתי בחירה.')]);
       }
-      if (input === '0') { await saveState(key, { ...st, stage: which === 'from' ? 'fromspeak' : 'tospeak', silent: 0 }); return reply(recordRead([await heb(PICK)], next)); }
+      if (input === '0') return reply(`id_list_message=${await heb('חוזרים לתפריט הראשי.')}&go_to_folder=/`);
+      if (input === '9') { await saveState(key, { ...st, stage: which === 'from' ? 'fromspeak' : 'tospeak', silent: 0 }); return reply(recordRead([await heb(PICK)], next)); }
       const lang = CHOICES[input];
       if (!lang) return askSel(which, [await heb('אין שפה במקש הזה. נסו שוב.')]);
       if (which === 'from') { await saveState(key, { stage: 'to', from: lang, silent: 0 }); return askSel('to'); }
@@ -153,6 +154,7 @@ async function handle(request) {
 
     // ---------- תרגום מכוון ----------
     if (st.stage === 'talk') {
+      if (input === '0') return reply(`id_list_message=${await heb('חוזרים לתפריט הראשי.')}&go_to_folder=/`);
       const a = st.a || HE;
       const b = st.b || HE;
       let text = '';

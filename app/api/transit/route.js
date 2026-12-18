@@ -73,6 +73,7 @@ async function handle(request) {
 
     // ---------- המשך נסיעה קיימת ----------
     if (trip.pending === 'resume') {
+      if (input === '0') return reply('go_to_folder=/');
       if (input === '1') {
         trip.pending = 'nav';
         trip.idle = 0;
@@ -142,15 +143,16 @@ async function handle(request) {
       logSearch(phone, { from: trip.fromPlace, to: trip.toPlace, options: result.options }).catch(() => {});
       trip = { pending: 'choose', options: result.options, dest: trip.dest, origin: trip.origin, fromPlace: trip.fromPlace, toPlace: trip.toPlace };
       await saveTrip(phone, trip);
-      return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. אם משהו לא נכון, הקישו אפס ונתחיל מחדש.')], next, 10));
+      return reply(tapRead([await dyn(optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. לחזרה לתפריט הראשי, הקישו 0.')], next, 10));
     }
 
     // ---------- בחירת מסלול ----------
     if (trip.pending === 'choose') {
+      if (input === '0') return reply('go_to_folder=/'); // מקש גלובלי: חזרה לתפריט הראשי
       const opt = trip.options?.[Number(input) - 1];
-      if (input === '0' || input === 'None' || !opt) {
-        if (input !== '0' && input !== 'None') {
-          return reply(tapRead([await dyn(`אין אפשרות מספר ${input}. ` + optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. לחיפוש חדש, הקישו אפס.')], next, 10));
+      if (input === 'None' || !opt) {
+        if (input !== 'None') {
+          return reply(tapRead([await dyn(`אין אפשרות מספר ${input}. ` + optionsText(trip)), await fixed('לבחירה, הקישו את מספר האפשרות. לחזרה לתפריט, הקישו 0.')], next, 10));
         }
         trip = { pending: 'askfrom' };
         await saveTrip(phone, trip);
@@ -168,6 +170,7 @@ async function handle(request) {
 
     // ---------- הצעת נסיעה חזרה (אחרי שהגענו) ----------
     if (trip.pending === 'return_offer') {
+      if (input === '0') { await deleteTrip(phone); return reply('go_to_folder=/'); }
       if (input === '1' && trip.fromPlace && trip.toPlace) {
         const options = await planTrip(trip.toPlace, trip.fromPlace);
         if (!options.length) {
@@ -188,6 +191,7 @@ async function handle(request) {
 
     // ---------- ניווט ----------
     if (trip.pending === 'nav') {
+      if (input === '0') return reply('go_to_folder=/');
       if (input === '9') {
         await deleteTrip(phone);
         return reply(`id_list_message=${await fixed('הנסיעה נסגרה. נסיעה טובה.')}&go_to_folder=/`);

@@ -26,8 +26,8 @@ function tapRead(msgs, name, secWait = 8) {
   return `read=${msgs.filter(Boolean).join('.')}=${ops.join(',')}`;
 }
 
-const MENU = 'לפרטים על ידיעה, הקישו את מספרה. לשמיעה חוזרת של המהדורה, הקישו אפס.';
-const MENU_AFTER_ITEM = 'לידיעה אחרת, הקישו את מספרה. לשמיעה חוזרת של המהדורה, הקישו אפס.';
+const MENU = 'לפרטים על ידיעה, הקישו את מספרה. לחזרה לתפריט הראשי, הקישו אפס.';
+const MENU_AFTER_ITEM = 'לידיעה אחרת, הקישו את מספרה. לחזרה לתפריט הראשי, הקישו אפס.';
 const WAIT = 'אנא המתינו, בזמן שאנו מכינים עבורכם את המהדורה';
 
 async function handle(request) {
@@ -362,12 +362,13 @@ async function handle(request) {
   const bulletinText = makeText(bulletin);
   // מעקב האזנות (ברקע, לא מעכב את ההקראה)
   {
-    const ev = !choice ? 'start' : choice === '0' ? 'replay' : choice === 'None' ? 'end' : 'item';
+    const ev = !choice ? 'start' : choice === '0' ? 'back' : choice === 'None' ? 'end' : 'item';
     bg(() => trackListen(p, sys, ev, { item: choice, bulletinAt: have?.at ? new Date(have.at) : null }));
   }
 
   // כניסה לשלוחה, או בקשה לשמיעה חוזרת
-  if (!choice || choice === '0') {
+  if (choice === '0') return reply(`id_list_message=${await say('חוזרים לתפריט הראשי.', { cache: true, voice: NEWS_VOICE })}&go_to_folder=/`);
+  if (!choice) {
     const [b, m] = await Promise.all([say(bulletinText, { cache: true, voice: NEWS_VOICE }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
     return reply(tapRead([b, m], `sel${n + 1}`));
   }
