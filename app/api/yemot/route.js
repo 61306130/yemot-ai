@@ -823,8 +823,9 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
       await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
     })();
     waitUntil(work);
-    // תשובה מהירה: אם היא מוכנה תוך 2.2 שניות - בלי מנגינה בכלל (המנגינה מושמעת עד סופה, וזה מאריך את ההמתנה)
-    const fast = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 2200))]);
+    // תשובה מהירה: אם היא מוכנה כמעט מיד (0.9 שניות) - בלי מנגינה. אחרת מתחילים מנגינה מהר,
+    // כדי שהמתקשר לא ישב בשקט בהתחלה (בוטי כמעט אף פעם לא עונה תוך 2 שניות ממילא)
+    const fast = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 900))]);
     if (fast) { const j = await loadState(jobKey).catch(() => null); if (j?.status === 'done') return out(j.reply); }
     const music = await holdMusic(undefined, { round: waits + 1 }).catch(() => null);
     if (!music) { await work; const j = await loadState(jobKey); return out(j?.reply || ''); } // בלי מנגינה - כמו פעם

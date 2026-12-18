@@ -344,7 +344,11 @@ async function handle(request) {
   if (have && !holy && !choice && isNight() && have.ageMs > 60 * 60 * 1000) have = null;
   if (have) {
     bulletin = have.data;
-    if (have.stale && !holy) bg(() => refreshBulletin().catch((e) => console.error('חדשות ברקע:', e)));
+    // רענון ברקע + הכנת הקול מראש, כדי שהמאזין הבא יקבל את המהדורה החדשה מיד בלי להמתין להקראה
+    if (have.stale && !holy) bg(async () => {
+      try { const b = await refreshBulletin(); await say(makeText(b), { cache: true, voice: NEWS_VOICE, long: true }); }
+      catch (e) { console.error('חדשות ברקע:', e); }
+    });
   } else {
     if (!choice && !p.wait) return reply(tapRead([await say(WAIT, { cache: true, voice: NEWS_VOICE })], 'wait', 1));
     try {
