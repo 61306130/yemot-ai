@@ -193,16 +193,27 @@ async function handle(request) {
       if (input === '8') { const info = await userInfo(ph); if (info.error) return top([await dyn(`${info.error}.`)]); st = { phone: info.phone }; return menu([await dyn(summary(info, true))]); }
       return backToList();
     }
-    // השארת הודעה למאזין דרך בוטי (הקלטה -> תמלול -> הודעת say חד-פעמית)
+    // השארת הודעה למאזין דרך בוטי (הקלטה -> תמלול -> אישור -> הודעת say חד-פעמית)
     if (st.stage === 'inboxmsg') {
       if (!input || input === 'None') { await saveState(key, { ...st, stage: 'inboxact' }); return reply(digitsRead([await fixed('בוטל. ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 })); }
       const audio = await downloadRecording(input, p.ApiExtension);
       const text = (await transcribe(audio)).text?.trim() || '';
       if (!text) { await saveState(key, { ...st, stage: 'inboxact' }); return reply(digitsRead([await fixed('לא שמעתי. ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 })); }
-      const { addNotice } = await import('../../../lib/notices.js');
-      await addNotice({ kind: 'say', target: st.actPhone, text: `הודעה מהנהלת בוטי: ${text}`, once: true, hours: 336, label: 'תגובה להודעה' }).catch(() => {});
-      await saveState(key, { ...st, stage: 'inboxact' });
-      return reply(digitsRead([await dyn(`ההודעה תושמע למאזין בשיחה הבאה שלו: ${text}`), await fixed('לפעולה נוספת: ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 }));
+      // אישור לפני שליחה: משמיעים את ההודעה ושואלים אם לשלוח
+      await saveState(key, { ...st, stage: 'inboxmsgok', msgText: text });
+      return reply(digitsRead([await dyn(`זאת ההודעה שתישלח למאזין: ${text}.`), await fixed('לשליחה, הקישו 1. להקלטה מחדש, הקישו 2. לביטול, הקישו 3.')], next, { min: 1, max: 1, secWait: 15 }));
+    }
+    // אישור שליחת ההודעה למאזין
+    if (st.stage === 'inboxmsgok') {
+      if (input === '2') { await saveState(key, { ...st, stage: 'inboxmsg', msgText: null }); return reply(recordRead([await fixed('אמרו שוב את ההודעה, ובסיום הקישו סולמית.')], next)); }
+      if (input === '1' && st.msgText) {
+        const { addNotice } = await import('../../../lib/notices.js');
+        await addNotice({ kind: 'say', target: st.actPhone, text: `הודעה מהנהלת בוטי: ${st.msgText}`, once: true, hours: 336, label: 'תגובה להודעה' }).catch(() => {});
+        await saveState(key, { ...st, stage: 'inboxact', msgText: null });
+        return reply(digitsRead([await fixed('ההודעה נשלחה ותושמע למאזין בשיחה הבאה שלו. לפעולה נוספת: ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 }));
+      }
+      await saveState(key, { ...st, stage: 'inboxact', msgText: null });
+      return reply(digitsRead([await fixed('ההודעה לא נשלחה. ' + INBOX_ACTS)], next, { min: 1, max: 1, secWait: 15 }));
     }
 
     // ---------- תפריט פתיחה ----------

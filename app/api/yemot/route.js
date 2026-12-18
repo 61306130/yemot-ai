@@ -44,12 +44,16 @@ async function nameFlow(p, callId, phone) {
   const start = async (greeting) => reply(recordRead(await say(greeting, { cache: true }), nextRec));
 
   if (st.stage === 'name') {
-    // המנהל ביקש שם תקין: אי אפשר להמשיך בלי שם. אחרי כמה ניסיונות - חוזרים לתפריט, ובשיחה הבאה מבקשים שוב
-    if (st.fix && (st.tries || 0) >= 5) {
+    // חובה להקליט שם תקין כדי להשתמש בבוטי - אין "לוותר ולהמשיך בלי שם".
+    // רק מי שכבר יש לו שם (שינוי באמצע שיחה / תיקון של מנהל) יכול לצאת עם השם הקיים.
+    if ((st.tries || 0) >= 8) {
       await saveState(key, { stage: 'done' });
-      return reply(`id_list_message=${await say('לא הצלחנו לקלוט את השם. כדי להמשיך להשתמש בבוטי צריך להקליט שם פרטי ושם משפחה. נסו שוב בשיחה הבאה.', { cache: true })}&go_to_folder=/`);
+      if (st.mid || st.fix) return start('בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.');
+      // משתמש חדש בלי שם: לא נכנסים לבוטי. חוזרים לתפריט, ובשיחה הבאה מבקשים שוב
+      return reply(`id_list_message=${await say('כדי להשתמש בבוטי ולשלוח לו הודעות צריך קודם להקליט שם פרטי ושם משפחה. ננסה שוב בשיחה הבאה. להתראות.', { cache: true })}&go_to_folder=/`);
     }
-    if ((st.tries || 0) >= 4 && !st.fix) { await saveState(key, { stage: 'done' }); return start(st.mid ? 'בסדר, השם נשאר כמו שהיה. אפשר לשאול עוד שאלה אחרי הצליל, ובסיום הקישו סולמית.' : 'בסדר, נמשיך בלי שם. שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.'); }
+    // הדרכה ברורה יותר אחרי כמה ניסיונות
+    const hard = (st.tries || 0) >= 3;
     let name = '', recId = null;
     try {
       const audio = await downloadRecording(p[`nm${a}`], p.ApiExtension);
@@ -62,8 +66,8 @@ async function nameFlow(p, callId, phone) {
     } catch (e) {
       console.error('רישום שם:', String(e?.message || e).slice(0, 200));
     }
-    if (!name) return askName('לא שמעתי. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
-    if (name.split(' ').length < 2) return askName('אנחנו צריכים גם שם משפחה. אמרו את השם הפרטי ושם המשפחה ביחד, אחרי הצליל, ובסיום הקישו סולמית');
+    if (!name) return askName(hard ? 'עדיין לא שמעתי. דברו קרוב לטלפון, לאט וברור: קודם השם הפרטי ואז שם המשפחה, אחרי הצליל, ובסיום הקישו סולמית.' : 'לא שמעתי. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
+    if (name.split(' ').length < 2) return askName(hard ? 'צריך גם שם פרטי וגם שם משפחה. אמרו את שניהם ביחד, לאט וברור, אחרי הצליל ובסיום סולמית. למשל: ישראל ישראלי.' : 'אנחנו צריכים גם שם משפחה. אמרו את השם הפרטי ושם המשפחה ביחד, אחרי הצליל, ובסיום הקישו סולמית');
     await saveState(key, { ...st, stage: 'confirm', name, recId, expect: `nc${b + 1}` });
     return reply(tapRead([await say(`שמעתי: ${name}. אם זה נכון, הקישו 1. להקלטה מחדש, הקישו 2.`, { name: `nm-${callId}` })], `nc${b + 1}`, 10));
   }
@@ -484,6 +488,10 @@ async function handle(request, { mode = '' } = {}) {
         const cut = greeting.search(/[!.?]/);
         greeting = cut > 0 && cut < 45 ? `${greeting.slice(0, cut + 1)} ${news} ${greeting.slice(cut + 1).trim()}` : `${news} ${greeting}`;
       }
+      // הודעה אישית מההנהלה - ראשונה, לפני הכול, עם פתיח ברור כדי שלא תיבלע
+      const { managementMessages } = await import('../../../lib/notices.js');
+      const mgmt = await managementMessages(phone).catch(() => '');
+      if (mgmt) greeting = `${mgmt} ${greeting}`;
     }
     if (EN) {
       const nm = hasDb && !phone.startsWith('hidden') ? String((await sql`select name from callers where phone = ${phone}`.catch(() => []))[0]?.name || '').split(/\s+/)[0] : '';
