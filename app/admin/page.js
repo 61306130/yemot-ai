@@ -278,6 +278,37 @@ html[data-dense=1] .card{padding:16px}html[data-dense=1] .head{margin-bottom:14p
 .meter{height:8px;border-radius:9px;background:var(--panel2);overflow:hidden;margin-top:8px}.meter>i{display:block;height:100%;border-radius:9px;background:var(--grad)}
 .legend{display:flex;flex-direction:column;gap:7px;font-size:13px}.legend span{display:flex;align-items:center;gap:8px}.legend i{width:10px;height:10px;border-radius:4px;display:inline-block}
 @media(max-width:860px){.top .search{min-width:0;flex:1}.top .search span.t,.top .search kbd,.clock{display:none}.hero h1{font-size:25px}}
+
+/* ===== התאמה לסמארטפון ===== */
+@media(max-width:560px){
+  .shell{padding:10px;gap:10px}
+  .main{padding:4px 2px 32px}
+  .card{padding:16px;border-radius:18px}
+  .card .ch{margin-bottom:14px;padding-bottom:12px}
+  .head{margin:4px 2px 16px;gap:10px}
+  .head h2{font-size:21px}.head h2::after{height:3px;margin-top:6px}
+  .hero{margin:2px 2px 14px}.hero h1{font-size:22px}
+  .grid{gap:12px}
+  .stats,.sttiles{grid-template-columns:1fr 1fr;gap:10px}
+  .stat{padding:15px}.stat .v{font-size:25px}.stat .ic{width:34px;height:34px;margin-bottom:10px}
+  .kgrid{gap:10px}.kp{padding:15px 15px 12px}.kp .kv,.kp .v{font-size:26px}
+  .fgrid{grid-template-columns:1fr;gap:0}
+  .factions{flex-direction:column;align-items:stretch}.factions .btn{width:100%}
+  .top{padding:9px 10px;margin:-4px -2px 12px;gap:8px}
+  .top .crumb{font-size:14px}
+  .btn{padding:11px 15px}.btn.sm{padding:9px 13px}
+  .row{gap:10px;padding:11px 12px}.row .av{width:34px;height:34px}
+  .row .end{font-size:11.5px}
+  .swrow{padding:13px 14px;gap:10px}
+  .inp,textarea.inp,select.inp{font-size:16px}  /* 16px מונע זום אוטומטי ב-iOS */
+  .card h3{font-size:16px}
+  .bub{max-width:88%}
+  .pop{width:min(300px,92vw)}
+  .live{padding:6px 11px;font-size:12px}
+}
+@media(max-width:380px){
+  .stats,.sttiles{grid-template-columns:1fr}
+}
 `;
 
 /* ============================ אייקונים ============================ */
@@ -2090,7 +2121,7 @@ function BotUsers({ api, notify }) {
                       {c.name_bad && <span className="tag warn">ממתין להקלטת שם חדש</span>}
                       {new Date(c.first_call_at) > Date.now() - 7 * 864e5 && <span className="tag ok">חדש השבוע</span>}</div></div>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <button className="btn ghost sm" onClick={rename}>עריכת שם</button>
                   <button className={`btn sm ${c.name_bad ? '' : 'ghost'}`} title="בשיחה הבאה בוטי יבקש ממנו להקליט שם מלא ואמיתי" onClick={async () => {
                     try { await api('users/name-bad', { method: 'POST', body: { phone: sel, on: !c.name_bad } }); notify(c.name_bad ? 'הסימון בוטל' : 'בשיחה הבאה הוא יתבקש להקליט שם חדש'); pick(sel); }
@@ -2144,6 +2175,7 @@ function BotUsers({ api, notify }) {
                       <RecPlay api={api} src={`users/name-audio?id=${r.id}`} label="🎙️ השמעת הניסיון" />
                     </div>))}
                 </div>)}
+              <div className="fsec">בקרת משתמש</div>
               <div className="swrow">
                 <div className="tx"><b>מנהל</b><span>{c.is_admin ? 'מזוהה כמנהל לפי מספר הטלפון: בלי סינון, ויקבל יכולות ניהול בשיחה' : 'מתקשר רגיל'}</span></div>
                 <button className={`sw ${c.is_admin ? 'on' : ''}`} onClick={async () => {
@@ -2166,11 +2198,18 @@ function BotUsers({ api, notify }) {
               }} />
               <GrantBox key={'g' + c.phone} prof={prof} phone={c.phone} api={api} notify={notify} reload={() => pick(sel)} />
               <ReferralBox prof={prof} onPick={(ph) => pick(ph)} />
-              <h4 style={{ margin: '6px 0 4px' }}>באילו שעות הוא מתקשר {peak >= 0 && prof.byHour[peak] > 0 && <span className="mt">· הכי הרבה בשעה {peak}:00</span>}</h4>
-              <MiniBars data={prof.byHour} labels={prof.byHour.map((_, i) => String(i))} every={3} />
-              <h4 style={{ margin: '18px 0 4px' }}>באילו ימים</h4>
-              <MiniBars data={prof.byDay} labels={DAYS} />
-              <h4 style={{ margin: '18px 0 8px' }}>השיחות שלו</h4>
+              <div className="fsec">פעילות לפי זמן</div>
+              <div className="fgrid" style={{ gap: '0 20px' }}>
+                <div className="full" style={{ marginBottom: 10 }}>
+                  <h4 style={{ margin: '0 0 6px', fontSize: 14 }}>באילו שעות הוא מתקשר {peak >= 0 && prof.byHour[peak] > 0 && <span className="mt">· הכי הרבה בשעה {peak}:00</span>}</h4>
+                  <MiniBars data={prof.byHour} labels={prof.byHour.map((_, i) => String(i))} every={3} />
+                </div>
+                <div className="full">
+                  <h4 style={{ margin: '0 0 6px', fontSize: 14 }}>באילו ימים</h4>
+                  <MiniBars data={prof.byDay} labels={DAYS} />
+                </div>
+              </div>
+              <div className="fsec">השיחות שלו</div>
               <div className="rows">
                 {prof.calls.map((x) => (
                   <div key={x.id}>
@@ -2489,7 +2528,7 @@ function NewsTab({ api, notify, pulse }) {
   return (
     <>
       <Head title="חדשות" sub="שלוחה 2 · המהדורה שהמאזינים שומעים עכשיו" right={<button className="btn sm" onClick={refresh} disabled={busy}>{busy ? <span className="spin" /> : '⚡ עדכן מהדורה עכשיו'}</button>} />
-      <div className="kgrid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+      <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))' }}>
         <div className="kp glass"><div className="kh">רעננות המהדורה</div><div className="kv" style={{ fontSize: 22 }}><span className={`tag ${fresh[1]}`} style={{ fontSize: 15, padding: '6px 14px' }}>{fresh[0]}</span></div><div className="kd">{b ? `עודכנה ${timeAgo(b.createdAt)}` : 'עוד לא נבנתה'}</div></div>
         <div className="kp glass"><div className="kh">ידיעות</div><div className="kv"><CountUp v={b?.items?.length || 0} /></div><div className="kd">במהדורה הנוכחית</div></div>
         <div className="kp glass"><div className="kh">אורך משוער</div><div className="kv">{b ? `~${mins}` : '—'}</div><div className="kd">דקות האזנה · {words} מילים</div></div>
@@ -2612,7 +2651,7 @@ function Podcast({ api, notify }) {
         const mb = ok.reduce((a, x) => a + (x.bytes || 0), 0) / 1048576;
         return (
           <>
-            <div className="kgrid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+            <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))' }}>
               <div className="kp glass"><div className="kh">פרק אחרון</div><div className="kv" style={{ fontSize: 20 }}>{last ? timeAgo(last.started_at) : '—'}</div><div className="kd" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{last?.title || 'עוד לא הורד'}</div></div>
               <div className="kp glass"><div className="kh">אחוז הצלחה</div><div className="kv">{rate}%</div><div className="meter"><i style={{ width: `${rate}%` }} /></div></div>
               <div className="kp glass"><div className="kh">פרקים שהורדו</div><div className="kv"><CountUp v={ok.length} /></div><div className="kd">{Math.round(mb)}MB בסך הכל</div></div>
@@ -2710,7 +2749,7 @@ function Transit({ api }) {
       <Head title="תחבורה ציבורית" sub="שלוחה 3 · החיפושים האחרונים על המפה" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
       {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (
         <>
-          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
+          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))' }}>
             <div className="kp glass"><div className="kh">חיפושים ב-24 שעות</div><div className="kv"><CountUp v={today} /></div><div className="kd">{all.length} בלוג</div></div>
             <div className="kp glass"><div className="kh">אחוז הצלחה</div><div className="kv">{all.length ? Math.round((okN / all.length) * 100) : 0}%</div><div className="meter"><i style={{ width: `${all.length ? (okN / all.length) * 100 : 0}%` }} /></div></div>
             <div className="kp glass"><div className="kh">זמן נסיעה ממוצע</div><div className="kv">{okN ? Math.round(all.filter((x) => x.best_minutes).reduce((a, x) => a + x.best_minutes, 0) / Math.max(1, okN)) : '—'}</div><div className="kd">דקות</div></div>
@@ -3234,7 +3273,7 @@ function SongsLine({ api, notify }) {
         <>
           {sub === 'overview' && (
             <>
-              <div className="kgrid" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
+              <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))' }}>
                 <div className="kp glass"><div className="kh">שירים בספרייה</div><div className="kv"><CountUp v={ov.songs || 0} /></div></div>
                 <div className="kp glass"><div className="kh">השמעות היום</div><div className="kv"><CountUp v={ov.plays_today || 0} /></div></div>
                 <div className="kp glass"><div className="kh">משתמשים</div><div className="kv"><CountUp v={ov.users || 0} /></div></div>
@@ -3476,7 +3515,7 @@ function System({ api, notify, pulse }) {
       <div className="vt-tabs">{[['errors', `⚠️ תקלות במערכת${e ? ` · ${errs.filter((x) => now - new Date(x.created_at) < 864e5).length}` : ''}`], ['filter', `🛡️ סינון תכנים${e ? ` · ${fl24.length}` : ''}`]].map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}</div>
       {view === 'filter' ? (
         <>
-          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+          <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))' }}>
             <div className="kp glass"><div className="kh">נחסמו ב-24 שעות</div><div className="kv"><CountUp v={fl24.length} /></div><div className="kd">שאלות או תשובות שלא עברו</div></div>
             <div className="kp glass"><div className="kh">שוחררו ב-24 שעות</div><div className="kv" style={{ color: 'var(--ok)' }}><CountUp v={freed24} /></div><div className="kd">חוות דעת שנייה / ניסיון חוזר הצילו אותן</div></div>
             <div className="kp glass"><div className="kh">מתקשרים שנחסמו</div><div className="kv"><CountUp v={flPeople} /></div><div className="kd">ביממה האחרונה</div></div>
