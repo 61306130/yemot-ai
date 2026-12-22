@@ -824,7 +824,8 @@ async function handle(request, { mode = '' } = {}) {
   } catch (err) {
     if (err?.busy) {
       logError('ai-busy', err);
-      return reply(`id_list_message=${await say('יש כרגע עומס גדול על בוטי. נסו שוב בעוד כמה דקות. תודה על הסבלנות!', { cache: true })}&go_to_folder=/`);
+      // לא מנתקים - משאירים את המשתמש בשיחה כדי שינסה שוב (המנועים החינמיים משתחררים תוך שניות)
+      return reply(recordRead(await say('רק רגע, יש כרגע הרבה פניות לבוטי. אפשר לשאול שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
     }
     logError('ai-call', err);
     return reply(recordRead(await say('סליחה, הייתה תקלה. נסו לשאול שוב אחרי הצליל.', { cache: true }), n + 1));

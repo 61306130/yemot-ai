@@ -4,21 +4,26 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 /* ============================ עיצוב ============================ */
 const CSS = `
 :root{
-  --bg:#070a16; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.07);
-  --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.14);
-  --txt:#eef1fb; --muted:#9aa0bd; --muted2:#6b7194;
+  --bg:#06080f; --bg2:#0b0f1c;
+  --panel:rgba(255,255,255,.04); --panel2:rgba(255,255,255,.065); --panel3:rgba(255,255,255,.1);
+  --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.15);
+  --txt:#eff2fc; --muted:#99a0bd; --muted2:#676e92;
   --a1:#7c5cff; --a2:#19d3ff; --a3:#ff5c9d; --ok:#2ee6a8; --warn:#ffd166; --bad:#ff5c6c;
   --grad:linear-gradient(135deg,var(--a1),var(--a2));
-  --radius:22px; --shadow:0 20px 60px rgba(0,0,0,.45);
+  --radius:20px; --radius-sm:13px; --radius-xs:10px;
+  --shadow:0 20px 60px rgba(0,0,0,.45);
+  --s1:6px; --s2:10px; --s3:14px; --s4:18px; --s5:24px;
+  --ring:0 0 0 4px rgba(124,92,255,.16);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 body{font-family:'Heebo',system-ui,sans-serif;background:var(--bg);color:var(--txt);
-  min-height:100vh;overflow-x:clip;-webkit-font-smoothing:antialiased}
+  min-height:100vh;overflow-x:clip;-webkit-font-smoothing:antialiased;letter-spacing:-.1px}
 button{font-family:inherit;cursor:pointer}
 input,textarea,select{font-family:inherit}
 ::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:10px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:10px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.18);background-clip:padding-box}
 ::selection{background:rgba(124,92,255,.4)}
 
 /* רקע אורורה חי */
@@ -45,6 +50,7 @@ input,textarea,select{font-family:inherit}
 /* זכוכית */
 .glass{background:var(--panel);backdrop-filter:blur(26px) saturate(140%);-webkit-backdrop-filter:blur(26px) saturate(140%);
   border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.glass,.card{background-image:linear-gradient(180deg,rgba(255,255,255,.025),transparent 120px)}
 
 /* פריסה */
 .shell{display:grid;grid-template-columns:260px 1fr;min-height:100vh;gap:18px;padding:18px}
@@ -82,17 +88,19 @@ input,textarea,select{font-family:inherit}
 .grid.cols.wide{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 html,body{overflow-x:clip}
 .stats{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
-.stat{padding:20px;border-radius:var(--radius);position:relative;overflow:hidden;transition:.25s;animation:rise .5s both}
-.stat:hover{transform:translateY(-4px)}
+.stat{padding:20px;border-radius:var(--radius);position:relative;overflow:hidden;transition:.25s;animation:rise .5s both;border:1px solid var(--line)}
+.stat:hover{transform:translateY(-4px);border-color:var(--line2)}
 .stat .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px;background:var(--panel2)}
 .stat .v{font-size:32px;font-weight:800;letter-spacing:-1px;line-height:1}
 .stat .l{color:var(--muted);font-size:13px;margin-top:6px}
 .stat .spark{position:absolute;left:0;bottom:0;height:3px;background:var(--grad);opacity:.8}
 
-.card{padding:22px;border-radius:var(--radius);animation:rise .5s both}
-.card h3{margin:0 0 4px;font-size:17px;font-weight:700}
-.card .ch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
-.card .ch p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.card{padding:24px;border-radius:var(--radius);animation:rise .5s both}
+.card h3{margin:0 0 4px;font-size:17px;font-weight:700;letter-spacing:-.3px}
+.card .ch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.card .ch.bare{padding-bottom:0;border-bottom:none}
+.card .ch p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.card .ch .hicon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--panel2);color:var(--a2);flex:0 0 auto}
 
 /* תרשים עמודות */
 .bars{display:flex;align-items:flex-end;gap:7px;height:140px;padding-top:10px}
@@ -118,28 +126,45 @@ html,body{overflow-x:clip}
 /* פקדים */
 .ro-bar{position:sticky;top:0;z-index:60;text-align:center;padding:8px 12px;font-size:13px;font-weight:600;background:linear-gradient(135deg,#ffb020,#ff7a00);color:#fff}
 .ro .main input,.ro .main select,.ro .main textarea,.ro .main .sw,.ro .main .btn:not(.ghost),.ro .main .btn.danger{pointer-events:none;opacity:.55}
-.btn{border:none;border-radius:13px;padding:11px 18px;font-size:14px;font-weight:600;background:var(--grad);color:#fff;transition:.2s;box-shadow:0 8px 24px rgba(124,92,255,.32)}
-.btn:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(124,92,255,.45)}
+.btn{border:none;border-radius:var(--radius-sm);padding:11px 18px;font-size:14px;font-weight:650;background:var(--grad);color:#fff;transition:.2s;box-shadow:0 6px 20px rgba(124,92,255,.3);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(124,92,255,.45);filter:brightness(1.05)}
 .btn:active{transform:translateY(0)}
-.btn:disabled{opacity:.5;cursor:default;transform:none;box-shadow:none}
+.btn:disabled{opacity:.45;cursor:default;transform:none;box-shadow:none;filter:none}
 .btn.ghost{background:var(--panel2);color:var(--txt);box-shadow:none;border:1px solid var(--line)}
-.btn.ghost:hover{background:var(--panel);border-color:var(--line2)}
+.btn.ghost:hover{background:var(--panel3);border-color:var(--line2);filter:none}
 .btn.sm{padding:8px 14px;font-size:13px}
-.btn.danger{background:linear-gradient(135deg,#ff5c6c,#ff2d55);box-shadow:0 8px 24px rgba(255,45,85,.3)}
+.btn.block{width:100%}
+.btn.danger{background:linear-gradient(135deg,#ff5c6c,#ff2d55);box-shadow:0 6px 20px rgba(255,45,85,.3)}
 label.fld{display:block;margin-bottom:16px}
-label.fld .lb{font-size:13px;color:var(--muted);margin-bottom:7px;display:block;font-weight:500}
-.inp,textarea.inp,select.inp{width:100%;padding:12px 14px;border-radius:13px;border:1px solid var(--line);
-  background:rgba(0,0,0,.2);color:var(--txt);font-size:14.5px;transition:.18s;outline:none}
-.inp:focus,textarea.inp:focus,select.inp:focus{border-color:var(--a1);background:rgba(0,0,0,.3);box-shadow:0 0 0 4px rgba(124,92,255,.14)}
-textarea.inp{resize:vertical;min-height:90px;line-height:1.6}
-.sw{position:relative;width:50px;height:28px;border-radius:30px;background:rgba(255,255,255,.12);transition:.25s;flex:0 0 auto;border:none}
-.sw.on{background:var(--grad)}
-.sw::after{content:'';position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.25s;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+label.fld .lb{font-size:12.5px;color:var(--muted);margin-bottom:7px;display:flex;align-items:center;gap:7px;font-weight:600;letter-spacing:.01em}
+.inp,textarea.inp,select.inp{width:100%;padding:12px 15px;border-radius:var(--radius-sm);border:1px solid var(--line);
+  background:rgba(0,0,0,.22);color:var(--txt);font-size:14.5px;transition:.18s;outline:none}
+.inp::placeholder,textarea.inp::placeholder{color:var(--muted2)}
+.inp:hover,textarea.inp:hover,select.inp:hover{border-color:var(--line2)}
+.inp:focus,textarea.inp:focus,select.inp:focus{border-color:var(--a1);background:rgba(0,0,0,.32);box-shadow:var(--ring)}
+textarea.inp{resize:vertical;min-height:92px;line-height:1.6}
+.sw{position:relative;width:50px;height:28px;border-radius:30px;background:rgba(255,255,255,.14);transition:.25s;flex:0 0 auto;border:none}
+.sw.on{background:var(--grad);box-shadow:0 4px 14px rgba(124,92,255,.35)}
+.sw::after{content:'';position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.25s cubic-bezier(.2,.9,.3,1.3);box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .sw.on::after{right:25px}
-.swrow{display:flex;align-items:center;gap:14px;padding:14px;border-radius:14px;background:var(--panel2);margin-bottom:12px}
-.swrow .tx{flex:1}
-.swrow .tx b{font-size:14.5px;font-weight:600;display:block}
-.swrow .tx span{font-size:12.5px;color:var(--muted)}
+.swrow{display:flex;align-items:center;gap:14px;padding:15px 16px;border-radius:var(--radius-sm);background:var(--panel2);border:1px solid var(--line);margin-bottom:10px;transition:.18s}
+.swrow:hover{border-color:var(--line2)}
+.swrow .tx{flex:1;min-width:0}
+.swrow .tx b{font-size:14.5px;font-weight:650;display:block}
+.swrow .tx span{font-size:12.5px;color:var(--muted);line-height:1.45;display:block;margin-top:2px}
+
+/* ===== עזרי פריסת טפסים ===== */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:4px 16px;align-items:start}
+.fgrid label.fld,.fgrid .fld{margin-bottom:16px}
+.fgrid .full{grid-column:1/-1}
+.fsec{display:flex;align-items:center;gap:10px;margin:22px 0 14px;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted2)}
+.fsec::after{content:'';flex:1;height:1px;background:var(--line)}
+.fsec:first-child{margin-top:0}
+.fhint{font-size:12px;color:var(--muted);margin:-8px 0 16px;line-height:1.5}
+.frow{display:flex;gap:10px;align-items:center}
+.frow .inp{flex:1}
+.factions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.factions .sp{flex:1}
 
 /* בועות שיחה */
 .bub{max-width:78%;padding:11px 15px;border-radius:17px;font-size:14px;line-height:1.55;margin-bottom:9px;animation:rise .35s both}
@@ -180,8 +205,11 @@ textarea.inp{resize:vertical;min-height:90px;line-height:1.6}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;backdrop-filter:blur(2px)}
 
 /* ===== שדרוג 2: ערכות נושא, סרגל עליון, פלטת פקודות, לוח בקרה ===== */
-html[data-theme=light]{--bg:#eef1f8;--panel:rgba(255,255,255,.72);--panel2:rgba(15,23,42,.045);--line:rgba(15,23,42,.08);--line2:rgba(15,23,42,.14);
+html[data-theme=light]{--bg:#eef1f8;--bg2:#e4e8f3;--panel:rgba(255,255,255,.72);--panel2:rgba(15,23,42,.045);--panel3:rgba(15,23,42,.08);--line:rgba(15,23,42,.08);--line2:rgba(15,23,42,.14);
   --txt:#0d1326;--muted:#5a6380;--muted2:#8b93ab;--shadow:0 18px 50px rgba(30,41,90,.12)}
+html[data-theme=light] .glass,html[data-theme=light] .card{background-image:none}
+html[data-theme=light] .inp,html[data-theme=light] textarea.inp,html[data-theme=light] select.inp{background:rgba(255,255,255,.85);color:var(--txt)}
+html[data-theme=light] .inp:focus,html[data-theme=light] textarea.inp:focus,html[data-theme=light] select.inp:focus{background:#fff}
 html[data-theme=light] .aurora{background:radial-gradient(1200px 800px at 85% -10%,rgba(124,92,255,.16),transparent 60%),radial-gradient(1000px 700px at 0% 100%,rgba(25,211,255,.14),transparent 55%),var(--bg)}
 html[data-theme=light] .orb{opacity:.28}
 html[data-theme=light] .inp,html[data-theme=light] textarea.inp,html[data-theme=light] select.inp{background:rgba(255,255,255,.8)}
@@ -225,8 +253,8 @@ html[data-dense=1] .card{padding:16px}html[data-dense=1] .head{margin-bottom:14p
 .hero h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero .sub{color:var(--muted);margin-top:6px;font-size:14px}
 .qa{display:flex;gap:8px;flex-wrap:wrap}
-.kp{padding:18px 18px 14px;border-radius:var(--radius);position:relative;overflow:hidden;animation:rise .5s both;transition:.25s}
-.kp:hover{transform:translateY(-3px)}
+.kp{padding:18px 18px 14px;border-radius:var(--radius);position:relative;overflow:hidden;animation:rise .5s both;transition:.25s;border:1px solid var(--line)}
+.kp:hover{transform:translateY(-3px);border-color:var(--line2)}
 .kp .kh{color:var(--muted);font-size:13px;font-weight:600}.kp .kv{font-size:32px;font-weight:900;letter-spacing:-1px;margin-top:10px;line-height:1.1;font-variant-numeric:tabular-nums}.kp .kd{font-size:12px;color:var(--muted);margin-top:6px}
 .kp .t{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600}
 .kp .t .ic{width:30px;height:30px;padding:6px;border-radius:10px;background:var(--panel2)}
@@ -2304,7 +2332,7 @@ function BotSettings({ api, notify }) {
       <div className="grid cols">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="card glass" id="bs-texts" style={{ scrollMarginTop: 90 }}>
-          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>✍️</span><div><h3>אישיות וטקסטים</h3><p>מה בוטי אומר ואיך הוא מתנהג</p></div></div></div>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="hicon" style={{ fontSize: 20 }}>✍️</span><div><h3>אישיות וטקסטים</h3><p>מה בוטי אומר ואיך הוא מתנהג</p></div></div></div>
           <label className="fld"><span className="lb">הודעת פתיחה</span>
             <textarea className="inp" value={s['bot.greeting'] || ''} onChange={(e) => up('bot.greeting', e.target.value)} /></label>
           <label className="fld"><span className="lb">הוראות ל-AI (אישיות, סגנון, נושאים אסורים)</span>
@@ -2312,7 +2340,7 @@ function BotSettings({ api, notify }) {
               placeholder="לדוגמה: ענה בעברית בלבד, בקצרה ובנימוס. אל תענה על שאלות פוליטיות." /></label>
         </div>
         <div className="card glass" id="bs-filter" style={{ scrollMarginTop: 90 }}>
-          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>🛡️</span><div><h3>סינון תכנים</h3><p>שמירה על תוכן מתאים לקהל</p></div></div></div>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="hicon" style={{ fontSize: 20 }}>🛡️</span><div><h3>סינון תכנים</h3><p>שמירה על תוכן מתאים לקהל</p></div></div></div>
           <div className="swrow">
             <div className="tx"><b>סינון תכנים (קהל חרדי)</b><span>בוטי לא עוסק בנושאים שאינם מתאימים, ושאלות עם מילה חסומה לא מגיעות ל-AI בכלל. אפשר לבטל סינון למשתמש מסוים בכרטיס שלו. כל חסימה נרשמת ביומן</span></div>
             <button className={`sw ${s['bot.filter'] !== false ? 'on' : ''}`} onClick={() => up('bot.filter', s['bot.filter'] === false)} />
@@ -2331,13 +2359,16 @@ function BotSettings({ api, notify }) {
           </>}
         </div>
         <div className="card glass" id="bs-limits" style={{ scrollMarginTop: 90 }}>
-          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>📏</span><div><h3>מגבלות שימוש</h3><p>כמה שאלות כל מתקשר מקבל ביום</p></div></div></div>
-          <label className="fld"><span className="lb">מקסימום שאלות לכל מתקשר ביום (0 = בלי הגבלה)</span>
-            <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimit'] ?? 20} onChange={(e) => up('bot.dailyLimit', e.target.value)} />
-          </label>
-          <label className="fld"><span className="lb">מקסימום שאלות ביום למי שפתח מערכת אישית</span>
-            <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimitOwner'] ?? 40} onChange={(e) => up('bot.dailyLimitOwner', e.target.value)} />
-          </label>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="hicon" style={{ fontSize: 20 }}>📏</span><div><h3>מגבלות שימוש</h3><p>כמה שאלות כל מתקשר מקבל ביום</p></div></div></div>
+          <div className="fgrid">
+            <label className="fld"><span className="lb">מקסימום שאלות למתקשר ביום</span>
+              <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimit'] ?? 20} onChange={(e) => up('bot.dailyLimit', e.target.value)} />
+              <span className="fhint" style={{ display: 'block', margin: '6px 0 0' }}>0 = בלי הגבלה</span>
+            </label>
+            <label className="fld"><span className="lb">מקסימום למי שפתח מערכת אישית</span>
+              <input className="inp" type="number" min="0" max="500" value={s['bot.dailyLimitOwner'] ?? 40} onChange={(e) => up('bot.dailyLimitOwner', e.target.value)} />
+            </label>
+          </div>
           <div className="swrow" style={{ marginTop: 6 }}>
             <div className="tx"><b>בוטי רק למספרים מזוהים</b><span>למספר חסוי אי אפשר לספור שאלות, לנעול או לחסום — לכן הוא שומע שיש להתקשר ממספר מזוהה. שאר השירותים בקו פתוחים לו</span></div>
             <button className={`sw ${s['bot.blockHidden'] !== false ? 'on' : ''}`} onClick={() => up('bot.blockHidden', s['bot.blockHidden'] === false)} />
@@ -2346,7 +2377,7 @@ function BotSettings({ api, notify }) {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="card glass" id="bs-engine" style={{ scrollMarginTop: 90 }}>
-          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>🧠</span><div><h3>מנוע AI וחיפוש</h3><p>מאיפה מגיעות התשובות</p></div></div></div>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="hicon" style={{ fontSize: 20 }}>🧠</span><div><h3>מנוע AI וחיפוש</h3><p>מאיפה מגיעות התשובות</p></div></div></div>
           <div className="swrow">
             <div className="tx"><b>חיפוש באינטרנט</b><span>עונה על שאלות עדכניות (חדשות, מזג אוויר)</span></div>
             <button className={`sw ${s['bot.search'] ? 'on' : ''}`} onClick={() => up('bot.search', !s['bot.search'])} />
@@ -2365,7 +2396,7 @@ function BotSettings({ api, notify }) {
           </div>
         </div>
         <div className="card glass" id="bs-voice" style={{ scrollMarginTop: 90 }}>
-          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span style={{ fontSize: 22, width: 42, height: 42, borderRadius: 14, display: 'grid', placeItems: 'center', background: 'var(--panel2)' }}>🔊</span><div><h3>קול והקראה</h3><p>איך בוטי נשמע בטלפון</p></div></div></div>
+          <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="hicon" style={{ fontSize: 20 }}>🔊</span><div><h3>קול והקראה</h3><p>איך בוטי נשמע בטלפון</p></div></div></div>
           <div className="swrow">
             <div className="tx"><b>קול טבעי</b><span>הקראה בקול אנושי במקום הקול של ימות</span></div>
             <button className={`sw ${s['voice.enabled'] ? 'on' : ''}`} onClick={() => up('voice.enabled', !s['voice.enabled'])} />
