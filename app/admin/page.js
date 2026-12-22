@@ -86,6 +86,8 @@ input,textarea,select{font-family:inherit}
 .grid{display:grid;gap:16px}
 .grid.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .grid.cols.wide{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.ugrid{display:grid;gap:16px;grid-template-columns:320px minmax(0,1fr);align-items:start}
+@media(max-width:900px){.ugrid{grid-template-columns:1fr}}
 html,body{overflow-x:clip}
 .stats{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .stat{padding:20px;border-radius:var(--radius);position:relative;overflow:hidden;transition:.25s;animation:rise .5s both;border:1px solid var(--line)}
@@ -2108,7 +2110,7 @@ function BotUsers({ api, notify }) {
   return (
     <>
       <Head title="משתמשי הבוט" sub="שלוחה 1 · חיפוש לפי שם או מספר טלפון" />
-      <div className="grid cols wide">
+      <div className="ugrid">
         <div className="card glass" style={{ order: 2 }}>
           {sel && prof === null ? <Loading /> : !sel ? <Empty icon="🔎" text="בחרו משתמש מהרשימה כדי לראות את הנתונים שלו" /> : !c ? <Empty text="המשתמש לא נמצא" /> : (
             <>
