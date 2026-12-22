@@ -16,6 +16,7 @@ import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../.
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
+import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -88,6 +89,30 @@ async function nameFlow(p, callId, phone) {
     return start(`נעים מאוד, ${st.name}. מעכשיו אזכור אתכם. ${news ? news + ' ' : ''}עכשיו אפשר לשאול אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.`);
   }
   return askName('בסדר, ננסה שוב. אמרו את השם הפרטי ושם המשפחה אחרי הצליל, ובסיום הקישו סולמית');
+}
+
+// שער אישור תנאי שימוש (לפני רישום/שימוש). מחזיר תשובה לימות כשצריך אישור, או null כשאפשר להמשיך.
+// משתמש בפרמטרים cs1, cs2... (נפרד ממוני השאלות של הבוט). 1 = שמיעת התקנון, 2 = אישור.
+async function consentGate(p, callId, phone) {
+  if (!hasDb || phone.startsWith('hidden')) return null;
+  const keys = Object.keys(p).filter((k) => /^cs\d+$/.test(k)).map((k) => +k.slice(1));
+  const n = keys.length ? Math.max(...keys) : 0;
+  const input = n ? String(p[`cs${n}`]) : null;
+  const next = `cs${n + 1}`;
+  const V = (t) => say(t, { cache: true });
+  if (n === 0) {
+    if (!(await needsConsent(phone))) return null; // כבר אישר את הגרסה הנוכחית
+    const has = await sql`select name from callers where phone = ${phone}`.then((r) => !!r[0]?.name).catch(() => false);
+    const intro = has ? CONSENT_INTRO_UPDATE : CONSENT_INTRO_NEW;
+    return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 15 }));
+  }
+  if (input === '1') return reply(digitsRead([await say(TERMS_TEXT, { cache: true, voice: 'he-IL-AvriNeural' }), await V(CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 15 }));
+  if (input === '2') { await recordConsent(phone, TERMS_VERSION); return null; } // אושר - ממשיכים
+  // לא הקישו / הקשה אחרת - חוזרים על הבקשה, עד 3 פעמים
+  const t = Number((await loadState(`consent-${callId}`).catch(() => null))?.t) || 0;
+  if (t >= 3) return reply(`id_list_message=${await V('כדי להשתמש בבוטי יש לאשר את תנאי השימוש. נסו שוב בשיחה הבאה. להתראות.')}&go_to_folder=/`);
+  await saveState(`consent-${callId}`, { t: t + 1 });
+  return reply(digitsRead([await V('לא שמעתי בחירה. ' + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 15 }));
 }
 
 // בקשה לשנות את השם ("תשנה את השם שלי", "אני רוצה לעדכן את השם")
@@ -423,6 +448,12 @@ async function handle(request, { mode = '' } = {}) {
     } catch (e) { logError('ai-call', e); }
   }
 
+  // שער אישור תנאי שימוש: משתמש חדש או מי שהתנאים התעדכנו - חייב לאשר לפני רישום/שימוש
+  if (!SEARCH && hasDb && !phone.startsWith('hidden') && (n === 0 || Object.keys(p).some((k) => /^cs\d+$/.test(k)))) {
+    const cg = await consentGate(p, callId, phone).catch((e) => { logError('consent', e); return null; });
+    if (cg) return cg;
+  }
+
   // רישום שם (שיחה ראשונה) - יש תשובות לשלב השם ועוד אין שאלות
   if (n === 0 && hasDb && Object.keys(p).some((k) => /^(nm|nc)\d+$/.test(k))) {
     try {
@@ -456,7 +487,7 @@ async function handle(request, { mode = '' } = {}) {
           await saveState(`name-${callId}`, { stage: 'name', tries: 1 });
           return reply(
             recordAs(
-              [await say('שלום וברוכים הבאים, כאן בוטי. לפני שמתחילים, בקצרה: בוטי הוא בינה מלאכותית, ויכול לטעות. בשאלות הלכה, רפואה וכסף, התייעצו עם רב או איש מקצוע. ההקלטות נשמרות, ותוכן לא ראוי נחסם. המשך השיחה הוא הסכמה לתנאים. ועכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית', { cache: true })],
+              [await say('תודה שאישרתם. עכשיו נשמח להכיר: אמרו את השם הפרטי ושם המשפחה שלכם אחרי הצליל, ובסיום הקישו סולמית. חשוב לזכור: בוטי הוא בינה מלאכותית ויכול לטעות, ובשאלות הלכה, רפואה וכסף יש להתייעץ עם רב או איש מקצוע.', { cache: true })],
               'nm1'
             )
           );

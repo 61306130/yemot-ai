@@ -2123,6 +2123,7 @@ function BotUsers({ api, notify }) {
                     <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                       {c.blocked && <span className="tag bad">מושבת</span>}{c.is_admin && <span className="tag warn">מנהל</span>}{c.no_filter && <span className="tag">בלי סינון</span>}
                       {c.name_bad && <span className="tag warn">ממתין להקלטת שם חדש</span>}
+                      {(c.terms_version || 0) >= (prof.termsVersion || 1) ? <span className="tag ok">✓ אישר תנאים</span> : <span className="tag warn">לא אישר תנאים</span>}
                       {new Date(c.first_call_at) > Date.now() - 7 * 864e5 && <span className="tag ok">חדש השבוע</span>}</div></div>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -2145,6 +2146,19 @@ function BotUsers({ api, notify }) {
                 <div className="stat glass" style={{ padding: 14 }}><div className="v" style={{ fontSize: 15 }}>{timeAgo(c.last_call_at)}</div><div className="l">שיחה אחרונה</div></div>
               </div>
               <EntryLog entries={prof.entries || []} />
+              <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 12, background: 'var(--panel2)', border: '1px solid var(--line)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <b style={{ fontSize: 14 }}>📜 אישור תנאי שימוש</b>
+                  {(c.terms_version || 0) >= (prof.termsVersion || 1)
+                    ? <span className="tag ok">אישר גרסה {c.terms_version}{c.terms_at ? ` · ${new Date(c.terms_at).toLocaleDateString('he-IL')}` : ''}</span>
+                    : <span className="tag warn">טרם אישר את הגרסה הנוכחית ({prof.termsVersion})</span>}
+                </div>
+                {Array.isArray(prof.consent) && prof.consent.length > 0 && (
+                  <div className="mt" style={{ fontSize: 12.5, marginTop: 8, lineHeight: 1.7 }}>
+                    {prof.consent.map((x, i) => <div key={i}>גרסה {x.version} · {new Date(x.consented_at).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}</div>)}
+                  </div>
+                )}
+              </div>
               {prof.profileData && (prof.profileData.city || prof.profileData.age || prof.profileData.gender || prof.profileData.interests?.length || prof.profileData.notes) && (
                 <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 12, background: 'var(--panel2)' }}>
                   <h4 style={{ margin: '0 0 8px' }}>🧩 פרופיל <span className="mt" style={{ fontWeight: 400 }}>· נלמד אוטומטית מהשיחות</span></h4>

@@ -5,30 +5,12 @@ import { say } from '../../../lib/voice.js';
 import { loadState, saveState, getSettings } from '../../../lib/store.js';
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 import { trackEntry } from '../../../lib/entries.js';
+import { ABOUT_TEXT as ABOUT, PRIVACY_TEXT as PRIVACY, TERMS_TEXT as TERMS } from '../../../lib/terms.js';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const MENU = 'מידע על בוטי. למה זה בוטי ומה אפשר לעשות, הקישו 1. למדיניות הפרטיות, הקישו 2. לתנאי השימוש, הקישו 3. לחזרה לתפריט הראשי, הקישו 0.';
-
-const ABOUT =
-  'בוטי הוא עוזר חכם מבוסס בינה מלאכותית, שעובד דרך הטלפון, בלי צורך באינטרנט. ' +
-  'אפשר לשאול את בוטי כמעט כל שאלה ולקבל תשובה, וגם לקבל מהדורת חדשות, מידע על תחבורה ציבורית, תרגום בין שפות, מזג אוויר ועוד. ' +
-  'חשוב לדעת: בוטי מבוסס על בינה מלאכותית ויכול לטעות, ולכן בשאלות של הלכה, רפואה או כסף תמיד כדאי להתייעץ עם רב או עם איש מקצוע. ' +
-  'כדי לשמור על גישה קבועה, מומלץ לפתוח מספר אישי משלכם, בחינם, דרך מקש כוכבית בתפריט הראשי.';
-
-const PRIVACY =
-  'אנחנו מכבדים את הפרטיות שלכם. כדי לתת לכם שירות טוב ואישי, המערכת שומרת את השם והמספר שמסרתם, ' +
-  'ואת ההקלטות והשיחות עם בוטי. המידע משמש רק כדי להפעיל ולשפר את השירות ולתת לכם מענה טוב יותר. ' +
-  'איננו אוספים מידע רגיש, ואיננו מוסרים את הפרטים שלכם לגורמים חיצוניים. ' +
-  'תוכן שאינו ראוי נחסם אוטומטית ועשוי להישמר לזמן מוגבל לצורך בקרה, ואז נמחק. ' +
-  'בכל שאלה או בקשה בנוגע לפרטיות, אפשר להשאיר הודעה להנהלה.';
-
-const TERMS =
-  'תנאי השימוש בקצרה. השימוש בבוטי ניתן כמות שהוא, לנוחותכם. ' +
-  'בוטי מבוסס בינה מלאכותית ויכול לטעות, והאחריות על השימוש במידע היא עליכם. ' +
-  'אין להשתמש בבוטי לתוכן לא ראוי או לרעה, וההנהלה רשאית לחסום שימוש כזה. ' +
-  'עצם המשך השימוש מהווה הסכמה לתנאים אלו ולמדיניות הפרטיות.';
+const MENU = 'מידע על בוטי. למה זה בוטי ומה אפשר לעשות, הקישו 1. למדיניות הפרטיות, הקישו 2. לתנאי השימוש המלאים, הקישו 3. לחזרה לתפריט הראשי, הקישו 0.';
 
 async function handle(request) {
   const p = await readParams(request);
@@ -49,9 +31,11 @@ async function handle(request) {
 
   if (!n) { await saveState(key, { silent: 0 }); return ask(); }
   if (input === '0') return reply('go_to_folder=/');
+  // טקסטים ארוכים (פרטיות, תקנון) בקול מיקרוסופט כדי לא לבזבז את מכסת Chirp
+  const VL = (t) => say(t, { cache: true, voice: 'he-IL-AvriNeural' });
   if (input === '1') return reply(digitsRead([await V(ABOUT), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
-  if (input === '2') return reply(digitsRead([await V(PRIVACY), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
-  if (input === '3') return reply(digitsRead([await V(TERMS), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
+  if (input === '2') return reply(digitsRead([await VL(PRIVACY), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
+  if (input === '3') return reply(digitsRead([await VL(TERMS), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
   if (input === 'None' || !input) {
     const silent = (Number((await loadState(key).catch(() => null))?.silent) || 0) + 1;
     await saveState(key, { silent });
