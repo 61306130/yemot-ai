@@ -642,7 +642,7 @@ async function handle(request, { mode = '' } = {}) {
     // כשמנגינת ההמתנה פעילה, התשובה מחושבת ברקע וימות שומעת מנגינה - אפשר לתת ל-AI הרבה יותר זמן
     // לפני שנכנעים ואומרים "עומס". בלי מנגינה - חייבים להישאר קצרים כדי שימות לא תנתק.
     const musicOn = st['bot.music'] !== false;
-    const deadline = Date.now() + (musicOn ? 34000 : 14000);
+    const deadline = Date.now() + (musicOn ? 34000 : 20000); // בלי מוזיקה: 20ש' (היה 14) - יותר זמן לשרשרת למצוא מנוע פנוי בעומס
     const ttsBudget = musicOn ? 50000 : 20000;
     // ניקוד מלא של ה-AI עצמו לכל התשובה (מנוע הקול קורא נכון רק עם ניקוד). מספרים נשארים בספרות
     const isChirp = /Chirp|^gemini:/.test(String(st['voice.name'] || ''));
