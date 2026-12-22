@@ -17,6 +17,8 @@ import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
 import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
+// מתג ראשי לשער אישור התנאים. כבוי זמנית עד שנתקן את קליטת ההקשה (1/2)
+const CONSENT_ON = process.env.CONSENT_GATE !== '0' && false;
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -95,6 +97,7 @@ async function nameFlow(p, callId, phone) {
 // משתמש בפרמטרים cs1, cs2... (נפרד ממוני השאלות של הבוט). 1 = שמיעת התקנון, 2 = אישור.
 async function consentGate(p, callId, phone) {
   if (!hasDb || phone.startsWith('hidden')) return null;
+  if (!CONSENT_ON) return null; // שער האישור מנוטרל זמנית עד שהקליטה תתוקן - לא לחסום מתקשרים
   const keys = Object.keys(p).filter((k) => /^cs\d+$/.test(k)).map((k) => +k.slice(1));
   const n = keys.length ? Math.max(...keys) : 0;
   const input = n ? String(p[`cs${n}`]) : null;
