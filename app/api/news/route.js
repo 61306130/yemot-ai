@@ -4,6 +4,7 @@ import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 import { getBulletin, anyBulletin, refreshBulletin, bulletinText as makeText, isNight } from '../../../lib/news.js';
 import { holyState } from '../../../lib/shabbat.js';
 import { bg } from '../../../lib/bg.js';
+import { waitUntil } from '@vercel/functions';
 import { say } from '../../../lib/voice.js';
 import { logError } from '../../../lib/store.js';
 import { trackListen } from '../../../lib/newsstats.js';
@@ -344,11 +345,12 @@ async function handle(request) {
   if (have && !holy && !choice && isNight() && have.ageMs > 60 * 60 * 1000) have = null;
   if (have) {
     bulletin = have.data;
-    // רענון ברקע + הכנת הקול מראש, כדי שהמאזין הבא יקבל את המהדורה החדשה מיד בלי להמתין להקראה
-    if (have.stale && !holy) bg(async () => {
-      try { const b = await refreshBulletin(); await say(makeText(b), { cache: true, voice: NEWS_VOICE, long: true }); }
+    // רענון ברקע + הכנת הקול מראש, כדי שהמאזין הבא יקבל את המהדורה החדשה מיד בלי להמתין להקראה.
+    // waitUntil (ולא bg) כדי שהעבודה תסתיים ב-Vercel גם אחרי שהתשובה נשלחה
+    if (have.stale && !holy) waitUntil((async () => {
+      try { const b = await refreshBulletin(); await say(makeText(b), { cache: true, voice: NEWS_VOICE, long: true }); await say(MENU, { cache: true, voice: NEWS_VOICE }); }
       catch (e) { console.error('חדשות ברקע:', e); }
-    });
+    })());
   } else {
     if (!choice && !p.wait) return reply(tapRead([await say(WAIT, { cache: true, voice: NEWS_VOICE })], 'wait', 1));
     try {
@@ -369,7 +371,7 @@ async function handle(request) {
   // כניסה לשלוחה, או בקשה לשמיעה חוזרת
   if (choice === '0') return reply(`id_list_message=${await say('חוזרים לתפריט הראשי.', { cache: true, voice: NEWS_VOICE })}&go_to_folder=/`);
   if (!choice) {
-    const [b, m] = await Promise.all([say(bulletinText, { cache: true, voice: NEWS_VOICE }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
+    const [b, m] = await Promise.all([say(bulletinText, { cache: true, voice: NEWS_VOICE, long: true }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
     return reply(tapRead([b, m], `sel${n + 1}`));
   }
 
