@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const ASK_PHONE = 'ניהול משתמש. הקישו את מספר הטלפון, ובסיום הקישו סולמית.';
-const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2. להודעות שהושארו להנהלה, הקישו 4.';
+const TOP = 'שלוחת הניהול. לניהול משתמש לפי מספר טלפון, הקישו 1. לחיפוש משתמש לפי שם, הקישו 3. לניהול המערכות שחוברו, הקישו 2. להודעות שהושארו להנהלה, הקישו 4. לשמיעת נתונים מהירים, הקישו 5.';
 const INBOX_KEYS = 'להודעה הבאה, הקישו 1. לשמיעה חוזרת, הקישו 2. למחיקת ההודעה, הקישו 3. לפעולות על המאזין ששלח, הקישו 4. לחזרה לתפריט, הקישו 0.';
 const INBOX_ACTS = 'להוספת עשר שאלות להיום, הקישו 1. לחבילת עשרים שאלות, הקישו 2. לשחרור החסימה היומית, הקישו 3. ' +
   'לחסימת המאזין, הקישו 4. לפתיחת חסימה, הקישו 5. לשמיעת מספר הטלפון, הקישו 6. להשארת הודעה למאזין דרך בוטי, הקישו 7. לניהול מלא, הקישו 8. לחזרה להודעה, הקישו 0.';
@@ -232,6 +232,22 @@ async function handle(request) {
         const { totals: t } = await systemsMonitor();
         return sysTop([await dyn(`יש ${t.systems} מערכות. ${t.active} מהן היו פעילות השבוע. היום היו ${t.today} שיחות בכל המערכות, והשבוע ${t.week}. ` +
           (t.problems ? `${t.problems} מערכות עם תקלה.` : 'אין מערכות עם תקלה.'))]);
+      }
+      if (input === '5') {
+        const { liveNow } = await import('../../../lib/entries.js');
+        const { sql } = await import('../../../lib/db.js');
+        const DAY = sql`date_trunc('day', now() at time zone 'Asia/Jerusalem')`;
+        const [live, users, qToday, newToday, callsToday] = await Promise.all([
+          liveNow().then((r) => r.length).catch(() => 0),
+          sql`select count(*)::int n from callers`.then((r) => r[0]?.n || 0).catch(() => 0),
+          sql`select count(*)::int n from messages where role = 'user' and (created_at at time zone 'Asia/Jerusalem') >= ${DAY}`.then((r) => r[0]?.n || 0).catch(() => 0),
+          sql`select count(*)::int n from callers where (first_call_at at time zone 'Asia/Jerusalem') >= ${DAY}`.then((r) => r[0]?.n || 0).catch(() => 0),
+          sql`select count(distinct call_id)::int n from call_entries where service = 'yemot' and (created_at at time zone 'Asia/Jerusalem') >= ${DAY}`.then((r) => r[0]?.n || 0).catch(() => 0),
+        ]);
+        const liveTxt = live === 0 ? 'אין שיחות פעילות' : live === 1 ? 'יש שיחה אחת פעילה' : `יש ${live} שיחות פעילות`;
+        return reply(digitsRead([await dyn(
+          `נתונים מהירים. כרגע ${liveTxt}. בסך הכול ${users} משתמשים רשומים בבוטי. ` +
+          `היום נרשמו ${newToday} משתמשים חדשים, היו ${callsToday} שיחות בבוטי, ונשאלו ${qToday} שאלות.`), await fixed(TOP)], next, { min: 1, max: 1, secWait: 15 }));
       }
       return reply(`id_list_message=${await fixed('להתראות.')}&go_to_folder=/`);
     }
