@@ -54,12 +54,12 @@ input,textarea,select{font-family:inherit}
 
 /* פריסה */
 .shell{display:grid;grid-template-columns:260px 1fr;min-height:100vh;gap:18px;padding:18px}
-.side{position:sticky;top:18px;align-self:start;height:calc(100vh - 36px);padding:22px 16px;display:flex;flex-direction:column;gap:6px;animation:rise .6s both}
+.side{position:sticky;top:18px;align-self:start;height:calc(100vh - 36px);padding:22px 16px;display:flex;flex-direction:column;gap:6px;animation:rise .6s both;overflow:hidden}
 .brand{display:flex;align-items:center;gap:12px;padding:6px 10px 20px}
 .brand .mark{width:42px;height:42px;border-radius:13px;background:var(--grad);display:grid;place-items:center;flex:0 0 auto;box-shadow:0 8px 24px rgba(124,92,255,.45)}
 .brand b{font-size:18px;font-weight:800;letter-spacing:-.3px;display:block;line-height:1.1}
 .brand span{font-size:11.5px;color:var(--muted)}
-.nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;flex:1;margin:0 -4px;padding:0 4px}
+.nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;overflow-x:hidden;flex:1 1 0;min-height:0;margin:0 -4px;padding:0 4px}
 .nav button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 13px;border:none;border-radius:13px;
   background:transparent;color:var(--muted);font-size:14.5px;font-weight:500;text-align:right;transition:.18s;position:relative}
 .nav button:hover{background:var(--panel2);color:var(--txt)}
@@ -87,7 +87,9 @@ input,textarea,select{font-family:inherit}
 .grid.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .grid.cols.wide{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 .ugrid{display:grid;gap:16px;grid-template-columns:320px minmax(0,1fr);align-items:start}
-@media(max-width:900px){.ugrid{grid-template-columns:1fr}}
+.ulist{position:sticky;top:72px;align-self:start;max-height:calc(100vh - 92px);display:flex;flex-direction:column}
+.ulist .rows{flex:1 1 0;min-height:0;overflow-y:auto;margin:0 -6px;padding:0 6px}
+@media(max-width:900px){.ugrid{grid-template-columns:1fr}.ulist{position:static;max-height:none}.ulist .rows{max-height:60vh}}
 html,body{overflow-x:clip}
 .stats{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .stat{padding:20px;border-radius:var(--radius);position:relative;overflow:hidden;transition:.25s;animation:rise .5s both;border:1px solid var(--line)}
@@ -2237,7 +2239,7 @@ function BotUsers({ api, notify }) {
             </>
           )}
         </div>
-        <div className="card glass" style={{ order: 1 }}>
+        <div className="card glass ulist" style={{ order: 1 }}>
           <div style={{ position: 'relative', marginBottom: 12 }}>
             <input className="inp" style={{ paddingInlineStart: 40 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש לפי שם או מספר טלפון" />
             <span style={{ position: 'absolute', insetInlineStart: 13, top: 12, color: 'var(--muted)' }}><Icon d={I.search} s={18} /></span>
@@ -2254,7 +2256,7 @@ function BotUsers({ api, notify }) {
             <span style={{ marginInlineStart: 'auto' }}>{list ? `${list.length} מוצגים` : ''}</span>
           </div>
           {!list ? <Loading /> : !list.length ? <Empty icon="👤" text="לא נמצאו משתמשים" /> : (
-            <div className="rows" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+            <div className="rows">
               {list.map((u) => (
                 <div key={u.phone} className="row" style={{ cursor: 'pointer', background: sel === u.phone ? 'color-mix(in srgb, var(--a1) 14%, transparent)' : undefined }} onClick={() => pick(u.phone)}>
                   <div className="av" style={u.blocked ? { background: 'linear-gradient(135deg,#ff5c6c,#ff2d55)' } : undefined}>{initials(u.name) || '•'}</div>
