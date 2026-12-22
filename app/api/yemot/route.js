@@ -735,6 +735,11 @@ async function handle(request, { mode = '' } = {}) {
       if (q.overturned) logError('filter-ok', `חסימה בוטלה בחוות דעת שנייה: ${catHe(q.overturned.cat)} (${q.overturned.why}) · ${phone} · ${transcript.slice(0, 200)}`);
       // "לא מובן" לא חוסמים: הבוט עצמו מבין לפי ההקשר, ומבקש לחזור רק אם באמת אי אפשר להבין
       if (q.ok === false && q.cat !== 'unclear') return blockNow(`בדיקה חכמה: ${catHe(q.cat)} (${q.why})`, q.cat);
+      // fail-safe: אם הסינון מופעל וכל המסווגים נפלו (ok=null) - לא משחררים "על עיוור". מבקשים לחזור, בלי פסילה
+      if (FLT.on && q.ok === null) {
+        logError('filter', `סינון לא זמין - בקשת חזרה · ${phone} · ${transcript.slice(0, 120)}`);
+        return reply(recordRead(await say('רק רגע, לא הצלחתי לבדוק את השאלה. אפשר לשאול אותה שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
+      }
     }
     // ה-AI ביקש חיפוש באינטרנט
     if (/^\W*SEARCH\W*$/i.test(answer.trim())) {
