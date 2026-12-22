@@ -81,7 +81,7 @@ async function handle2(request) {
     }
 
     // עד 9 מתמודדים - הקשה אחת מספיקה. מעל 9 - מספר וסולמית. הנוסחים ב-lib/voting-voice.js
-    const T = voteTexts(show, candidates, cfg.mode);
+    const T = voteTexts(show, candidates, cfg.mode, cfg.intro);
     const { twoDigits, listLines } = T;
     const introText = T.intro;
 

@@ -13,7 +13,7 @@ const speak = (t, o = {}) => (VT ? say(t, { ...o, token: VT }) : Promise.resolve
 import { transcribe } from '../../../lib/ai.js';
 import { loadState, saveState, getSetting, logError } from '../../../lib/store.js';
 import {
-  getConfig, getCandidates, getResults, setOpen, resetVotes, resetAll, setCandidate, MAX_CANDIDATES, setMode, voteOf, setJudgeScore, getCombined,
+  getConfig, getCandidates, getResults, setOpen, resetVotes, resetAll, setCandidate, MAX_CANDIDATES, setMode, voteOf, setJudgeScore, getCombined, setIntro,
 } from '../../../lib/voting.js';
 import { warmVoting } from '../../../lib/voting-voice.js';
 import { bg } from '../../../lib/bg.js';
@@ -51,6 +51,7 @@ const MENU =
   'לבדיקה למי הצביע מספר טלפון מסוים, הקישו 8. ' +
   'להזנת ציוני השופטים, הקישו 9. ' +
   'לשמיעת התוצאה המשולבת של השופטים והמאזינים, הקישו כוכבית. ' +
+  'לשינוי משפט הפתיחה של ההצבעה, הקישו סולמית. ' +
   'לשמיעת התפריט שוב, הקישו 0.';
 
 async function handle(request) {
@@ -132,6 +133,33 @@ async function handle(request) {
       st = { stage: 'menu' };
       await saveState(key, st);
       return reply(tapRead([await dyn(`מתמודד מספר ${num}: ${name}.`), await fixed('להגדרת מתמודד נוסף הקישו 4. לתפריט הקישו 0')], next));
+    }
+
+    // ---------- שינוי משפט הפתיחה של ההצבעה ----------
+    if (st.stage === 'intro_rec') {
+      if (input === 'None' || !input) {
+        await setIntro(''); // סולמית בלי הקלטה = חזרה למשפט ברירת המחדל
+        bg(() => warmVoting().catch(() => {}));
+        st = { stage: 'menu' };
+        await saveState(key, st);
+        return reply(tapRead([await fixed('חזרנו למשפט הפתיחה הרגיל.'), await fixed(MENU)], next));
+      }
+      let text = '';
+      try {
+        const audio = await downloadRecording(input, p.ApiExtension, VT || process.env.YEMOT_TOKEN);
+        const r = await transcribe(audio, 'משפט פתיחה להצבעה, בעברית');
+        text = (r.text || '').replace(/\s+/g, ' ').trim();
+      } catch (e) {
+        logError('vote-admin:intro', e);
+      }
+      if (!text) {
+        return reply(recordRead([await dyn('לא הצלחתי לקלוט. אמרו שוב את משפט הפתיחה אחרי הצליל, ובסיום סולמית. לחזרה למשפט הרגיל, הקישו סולמית בלי להקליט.')], next));
+      }
+      await setIntro(text);
+      bg(() => warmVoting().catch(() => {})); // הקלטת משפט הפתיחה החדש מראש
+      st = { stage: 'menu' };
+      await saveState(key, st);
+      return reply(tapRead([await dyn(`משפט הפתיחה עודכן ל: ${text}.`), await fixed(MENU)], next));
     }
 
     // ---------- ציוני שופטים: מספר מתמודד ואז ציון ----------
@@ -257,6 +285,14 @@ async function handle(request) {
       st = { stage: 'check_num' };
       await saveState(key, st);
       return reply(digitsRead([await fixed('הקישו את מספר הטלפון לבדיקה, ובסיום סולמית')], next, { min: 9, max: 10, secWait: 20 }));
+    }
+    if (choice === '#') {
+      st = { stage: 'intro_rec' };
+      await saveState(key, st);
+      const cur = (await getConfig()).intro;
+      return reply(recordRead([await dyn(
+        (cur ? `משפט הפתיחה הנוכחי הוא: ${cur}. ` : 'כרגע מופעל משפט הפתיחה הרגיל. ') +
+        'אמרו את משפט הפתיחה החדש אחרי הצליל, ובסיום הקישו סולמית. כדי לחזור למשפט הרגיל, הקישו סולמית בלי להקליט.')], next));
     }
     // 0 או כל דבר אחר - התפריט שוב
     return reply(tapRead([await fixed(MENU)], next));
