@@ -90,14 +90,15 @@ async function handle(request) {
   const askSel = async (which, pre = []) =>
     reply(digitsRead([...pre, await heb(selText(which))], next, { min: 1, max: 1, secWait: 15 }));
 
-  // פתיחת תרגום מכוון: מ-a ל-b. סולמית בלי דיבור = החלפת כיוון; פעמיים = בחירת שפות מחדש
+  // פתיחת תרגום בין a ל-b. המערכת מזהה לבד איזו שפה דוברה ומתרגמת לצד השני.
+  // סולמית בלי לדבר = בחירת שפות מחדש.
   const startTalk = async (a, b, pre = []) => {
-    await saveState(key, { stage: 'talk', a, b, empty: 0 });
+    await saveState(key, { stage: 'talk', a, b });
     const msgs = [...pre, await heb(
-      `מתרגם מ${a.he} ל${b.he}. דברו ב${a.he} אחרי הצליל, ובסיום הקישו סולמית, והתרגום ל${b.he} יושמע מיד. להחלפת הכיוון, הקישו סולמית בלי לדבר. לבחירת שפות מחדש, הקישו סולמית פעמיים.`
+      `תרגום בין ${a.he} ל${b.he}. דברו אחרי הצליל ובסיום הקישו סולמית — אני מזהה לבד את השפה ומתרגם לצד השני. מתאים לשיחה בין שניים: כל אחד מדבר בשפה שלו. לבחירת שפות מחדש, הקישו סולמית בלי לדבר.`
     )];
     if (a.code !== 'he' && HINT_BY_CODE[a.code] && voiceOf(a)) msgs.push(await foreign(HINT_BY_CODE[a.code], voiceOf(a)));
-    return reply(recordRead(msgs, next));
+    return reply(recordRead(msgs, next, { minSec: 0 }));
   };
   const parseLang = async (said) => {
     const { text: raw } = await quickAnswer(
@@ -152,7 +153,7 @@ async function handle(request) {
       return startTalk(from, lang, pre);
     }
 
-    // ---------- תרגום מכוון ----------
+    // ---------- תרגום עם זיהוי כיוון אוטומטי ----------
     if (st.stage === 'talk') {
       if (input === '0') return reply(`id_list_message=${await heb('חוזרים לתפריט הראשי.')}&go_to_folder=/`);
       const a = st.a || HE;
@@ -165,28 +166,28 @@ async function handle(request) {
         } catch (e) { if (e?.busy) throw e; console.error('תרגומון - הקלטה:', String(e?.message || e).slice(0, 200)); }
       }
 
-      // הקלטה ריקה (סולמית בלי דיבור): פעם אחת = החלפת כיוון; פעמיים ברצף = בחירת שפות מחדש
+      // סולמית בלי לדבר (הקלטה ריקה / רק רעש) = בחירת שפות מחדש
       if (!text || text.replace(/[^\p{L}]/gu, '').length < 2) {
-        const empty = (st.empty || 0) + 1;
-        if (empty >= 2) { await saveState(key, { stage: 'from', silent: 0 }); return askSel('from', [await heb('בוחרים שפות מחדש.')]); }
-        await saveState(key, { ...st, a: b, b: a, empty });
-        return reply(recordRead([await heb(`החלפתי כיוון. עכשיו מ${b.he} ל${a.he}. דברו אחרי הצליל, ובסיום הקישו סולמית.`)], next));
+        await saveState(key, { stage: 'from', silent: 0 });
+        return askSel('from', [await heb('בוחרים שפות מחדש.')]);
       }
 
       const noFilter = phone && hasDb
         ? sql`select no_filter from callers where phone = ${phone}`.then((r) => !!r[0]?.no_filter).catch(() => false)
         : Promise.resolve(false);
       const mod = moderate(text).catch(() => ({ ok: true }));
+      // זיהוי אוטומטי: באיזו משתי השפות דובר, ותרגום לצד השני
       const system =
-        `You are a professional interpreter. Translate the user's text from ${a.en} into ${b.en}. ` +
+        `You are a professional interpreter between ${a.en} and ${b.en}. ` +
+        `Detect which of these two languages the user's text is in, and translate it INTO THE OTHER language. ` +
         'The text is transcribed speech and may contain small errors - translate the intended meaning, natural and spoken-style. ' +
         'Hebrew output: full spelling (כתיב מלא), no niqqud. Yiddish output: standard Yiddish in Hebrew letters. ' +
-        'Return JSON only: {"translation":"..."}';
+        `Return JSON only: {"src":"${a.en}" or "${b.en}","translation":"..."}`;
       const [{ text: out }, m, exempt] = await Promise.all([answer(system, [{ role: 'user', text }]), mod, noFilter]);
 
       if (m && m.ok === false && !['unclear', 'media'].includes(m.cat) && !exempt) {
         logError('filter', `תרגומון: ${m.cat} · ${phone || 'חסוי'} · ${text.slice(0, 150)}`);
-        return reply(recordRead([await heb('את זה אני לא מתרגם. אפשר לומר משפט אחר אחרי הצליל.')], next));
+        return reply(recordRead([await heb('את זה אני לא מתרגם. אפשר לומר משפט אחר אחרי הצליל.')], next, { minSec: 0 }));
       }
 
       let res = {};
@@ -194,14 +195,16 @@ async function handle(request) {
       if (!res.translation && out && !String(out).includes('{')) res = { translation: String(out).trim() };
       const translation = String(res.translation || '').trim();
       if (!translation) throw new Error('תרגום ריק');
-      await saveState(key, { ...st, empty: 0 });
+      // יעד = הצד השני ממה שזוהה (ברירת מחדל: b)
+      const src = String(res.src || '').toLowerCase();
+      const tgt = src.includes(String(a.en).toLowerCase()) ? b : src.includes(String(b.en).toLowerCase()) ? a : b;
 
-      console.log(`תרגומון ${a.code}→${b.code}: ${text.slice(0, 80)} => ${translation.slice(0, 80)}`);
+      console.log(`תרגומון ${a.code}/${b.code} (src=${src||'?'}→${tgt.code}): ${text.slice(0, 70)} => ${translation.slice(0, 70)}`);
       const name = `tr-${callId}-${n % 2}`;
-      const audioRef = b.code === 'he'
+      const audioRef = tgt.code === 'he'
         ? await say(translation, { name, rate: R })
-        : await foreign(translation, voiceOf(b) || VOICES.en, name);
-      return reply(recordRead([audioRef], next));
+        : await foreign(translation, voiceOf(tgt) || VOICES.en, name);
+      return reply(recordRead([audioRef], next, { minSec: 0 }));
     }
 
     await saveState(key, { stage: 'from', silent: 0 });

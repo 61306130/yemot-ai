@@ -105,7 +105,7 @@ async function handle(request) {
       }
       st = { stage: 'cand_rec', num };
       await saveState(key, st);
-      return reply(recordRead([await dyn(`אמרו את השם של מתמודד מספר ${num} אחרי הצליל, ובסיום הקישו סולמית. כדי למחוק את המתמודד, הקישו סולמית בלי להקליט`)], next));
+      return reply(recordRead([await dyn(`אמרו את השם של מתמודד מספר ${num} אחרי הצליל, ובסיום הקישו סולמית. כדי למחוק את המתמודד, הקישו סולמית בלי להקליט`)], next, { minSec: 0 }));
     }
 
     // ---------- הגדרת שם מועמד: שלב הקלטה ----------
@@ -153,7 +153,7 @@ async function handle(request) {
         logError('vote-admin:intro', e);
       }
       if (!text) {
-        return reply(recordRead([await dyn('לא הצלחתי לקלוט. אמרו שוב את משפט הפתיחה אחרי הצליל, ובסיום סולמית. לחזרה למשפט הרגיל, הקישו סולמית בלי להקליט.')], next));
+        return reply(recordRead([await dyn('לא הצלחתי לקלוט. אמרו שוב את משפט הפתיחה אחרי הצליל, ובסיום סולמית. לחזרה למשפט הרגיל, הקישו סולמית בלי להקליט.')], next, { minSec: 0 }));
       }
       await setIntro(text);
       bg(() => warmVoting().catch(() => {})); // הקלטת משפט הפתיחה החדש מראש
@@ -292,7 +292,7 @@ async function handle(request) {
       const cur = (await getConfig()).intro;
       return reply(recordRead([await dyn(
         (cur ? `משפט הפתיחה הנוכחי הוא: ${cur}. ` : 'כרגע מופעל משפט הפתיחה הרגיל. ') +
-        'אמרו את משפט הפתיחה החדש אחרי הצליל, ובסיום הקישו סולמית. כדי לחזור למשפט הרגיל, הקישו סולמית בלי להקליט.')], next));
+        'אמרו את משפט הפתיחה החדש אחרי הצליל, ובסיום הקישו סולמית. כדי לחזור למשפט הרגיל, הקישו סולמית בלי להקליט.')], next, { minSec: 0 }));
     }
     // 0 או כל דבר אחר - התפריט שוב
     return reply(tapRead([await fixed(MENU)], next));

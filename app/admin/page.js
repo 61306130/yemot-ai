@@ -87,9 +87,9 @@ input,textarea,select{font-family:inherit}
 .grid.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .grid.cols.wide{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
 .ugrid{display:grid;gap:16px;grid-template-columns:320px minmax(0,1fr);align-items:start}
-.ulist{position:sticky;top:72px;align-self:start;max-height:calc(100vh - 92px);display:flex;flex-direction:column}
+.ulist{position:sticky;top:72px;align-self:start;height:calc(100vh - 92px);display:flex;flex-direction:column}
 .ulist .rows{flex:1 1 0;min-height:0;overflow-y:auto;margin:0 -6px;padding:0 6px}
-@media(max-width:900px){.ugrid{grid-template-columns:1fr}.ulist{position:static;max-height:none}.ulist .rows{max-height:60vh}}
+@media(max-width:900px){.ugrid{grid-template-columns:1fr}.ulist{position:static;height:auto;max-height:80vh}.ulist .rows{min-height:200px}}
 html,body{overflow-x:clip}
 .stats{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .stat{padding:20px;border-radius:var(--radius);position:relative;overflow:hidden;transition:.25s;animation:rise .5s both;border:1px solid var(--line)}

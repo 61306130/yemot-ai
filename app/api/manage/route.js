@@ -302,7 +302,7 @@ async function handle(request) {
       const r = await adminTurn({ transcript: (st.did ? `(מדובר על המערכת ${st.did}) ` : '') + text, callId, phone: me });
       await saveState(key, { ...st });
       return reply(recordRead([await dyn(r?.text || 'לא הבנתי את הבקשה.'),
-        await fixed('לבקשה נוספת דברו אחרי הצליל. לחזרה לתפריט, הקישו סולמית בלי לדבר.')], next));
+        await fixed('לבקשה נוספת דברו אחרי הצליל. לחזרה לתפריט, הקישו סולמית בלי לדבר.')], next, { minSec: 0 }));
     }
     if (st.stage === 'sysmenu') {
       const did = st.did;
@@ -396,7 +396,7 @@ async function handle(request) {
       const r = await adminTurn({ transcript: text, callId, phone: me, contextPhone: phone });
       await saveState(key, { ...st, stage: 'voice' });
       return reply(recordRead([await dyn(r?.text || 'לא הבנתי את הבקשה.'),
-        await fixed('לבקשה נוספת דברו אחרי הצליל. לחזרה לתפריט, הקישו סולמית בלי לדבר.')], next));
+        await fixed('לבקשה נוספת דברו אחרי הצליל. לחזרה לתפריט, הקישו סולמית בלי לדבר.')], next, { minSec: 0 }));
     }
 
     // ---------- תפריט ----------
