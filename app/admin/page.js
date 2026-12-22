@@ -53,8 +53,8 @@ input,textarea,select{font-family:inherit}
 .glass,.card{background-image:linear-gradient(180deg,rgba(255,255,255,.025),transparent 120px)}
 
 /* פריסה */
-.shell{display:grid;grid-template-columns:260px 1fr;min-height:100vh;gap:18px;padding:18px}
-.side{position:sticky;top:18px;align-self:start;height:calc(100vh - 36px);padding:22px 16px;display:flex;flex-direction:column;gap:6px;animation:rise .6s both;overflow:hidden}
+.shell{display:grid;grid-template-columns:260px 1fr;grid-template-rows:minmax(0,1fr);height:100dvh;gap:18px;padding:18px;overflow:hidden}
+.side{height:100%;min-height:0;padding:22px 16px;display:flex;flex-direction:column;gap:6px;animation:rise .6s both;overflow:hidden}
 .brand{display:flex;align-items:center;gap:12px;padding:6px 10px 20px}
 .brand .mark{width:42px;height:42px;border-radius:13px;background:var(--grad);display:grid;place-items:center;flex:0 0 auto;box-shadow:0 8px 24px rgba(124,92,255,.45)}
 .brand b{font-size:18px;font-weight:800;letter-spacing:-.3px;display:block;line-height:1.1}
@@ -71,7 +71,7 @@ input,textarea,select{font-family:inherit}
 .side .foot button{width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--muted);font-size:13px;transition:.18s}
 .side .foot button:hover{color:var(--bad);border-color:rgba(255,92,108,.4)}
 
-.main{padding:8px 10px 40px;min-width:0;animation:fade .5s both}
+.main{padding:8px 10px 40px;min-width:0;min-height:0;height:100%;animation:fade .5s both;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 .head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:6px 4px 22px;flex-wrap:wrap}
 .head h2{margin:0;font-size:28px;font-weight:900;letter-spacing:-.7px}
@@ -86,10 +86,11 @@ input,textarea,select{font-family:inherit}
 .grid{display:grid;gap:16px}
 .grid.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .grid.cols.wide{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
-.ugrid{display:grid;gap:16px;grid-template-columns:320px minmax(0,1fr);align-items:start}
-.ulist{position:sticky;top:72px;align-self:start;height:calc(100vh - 92px);display:flex;flex-direction:column}
+.ugrid{display:grid;gap:16px;grid-template-columns:320px minmax(0,1fr);height:calc(100dvh - 150px);min-height:360px}
+.ulist{height:100%;display:flex;flex-direction:column;min-height:0}
 .ulist .rows{flex:1 1 0;min-height:0;overflow-y:auto;margin:0 -6px;padding:0 6px}
-@media(max-width:900px){.ugrid{grid-template-columns:1fr}.ulist{position:static;height:auto;max-height:80vh}.ulist .rows{min-height:200px}}
+.udetail{height:100%;overflow-y:auto;overflow-x:hidden;min-height:0}
+@media(max-width:900px){.ugrid{grid-template-columns:1fr;height:auto;min-height:0}.ulist{height:auto;max-height:70vh}.udetail{height:auto;overflow:visible}}
 html,body{overflow-x:clip}
 .stats{grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .stat{padding:20px;border-radius:var(--radius);position:relative;overflow:hidden;transition:.25s;animation:rise .5s both;border:1px solid var(--line)}
@@ -628,7 +629,7 @@ function Dash({ onLogout, readOnly = false }) {
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
-  const go = (id) => { setTab(id); setOpen(false); setPal(false); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const go = (id) => { setTab(id); setOpen(false); setPal(false); try { document.querySelector('.main')?.scrollTo({ top: 0, behavior: 'smooth' }); } catch {} };
   const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, songs: SongsLine, system: System }[tab];
   const cur = TABS.find((t) => t[0] === tab);
   const errN = pulseD?.kpi?.errors24h || 0;
@@ -2113,7 +2114,7 @@ function BotUsers({ api, notify }) {
     <>
       <Head title="משתמשי הבוט" sub="שלוחה 1 · חיפוש לפי שם או מספר טלפון" />
       <div className="ugrid">
-        <div className="card glass" style={{ order: 2 }}>
+        <div className="card glass udetail" style={{ order: 2 }}>
           {sel && prof === null ? <Loading /> : !sel ? <Empty icon="🔎" text="בחרו משתמש מהרשימה כדי לראות את הנתונים שלו" /> : !c ? <Empty text="המשתמש לא נמצא" /> : (
             <>
               <div className="ch">
