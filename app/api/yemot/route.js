@@ -17,8 +17,8 @@ import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
 import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
-// מתג ראשי לשער אישור התנאים. כבוי זמנית עד שנתקן את קליטת ההקשה (1/2)
-const CONSENT_ON = process.env.CONSENT_GATE !== '0' && false;
+// מתג ראשי לשער אישור התנאים. אפשר לכבות מיידית בלי פריסה: CONSENT_GATE=0 ב-Vercel
+const CONSENT_ON = process.env.CONSENT_GATE !== '0';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -97,25 +97,27 @@ async function nameFlow(p, callId, phone) {
 // משתמש בפרמטרים cs1, cs2... (נפרד ממוני השאלות של הבוט). 1 = שמיעת התקנון, 2 = אישור.
 async function consentGate(p, callId, phone) {
   if (!hasDb || phone.startsWith('hidden')) return null;
-  if (!CONSENT_ON) return null; // שער האישור מנוטרל זמנית עד שהקליטה תתוקן - לא לחסום מתקשרים
+  if (!CONSENT_ON) return null;
   const keys = Object.keys(p).filter((k) => /^cs\d+$/.test(k)).map((k) => +k.slice(1));
   const n = keys.length ? Math.max(...keys) : 0;
   const input = n ? String(p[`cs${n}`]) : null;
   const next = `cs${n + 1}`;
   const V = (t) => say(t, { cache: true });
+  const ask = (msgs) => reply(digitsRead(msgs, next, { min: 1, max: 1, secWait: 20 }));
   if (n === 0) {
     if (!(await needsConsent(phone))) return null; // כבר אישר את הגרסה הנוכחית
     const has = await sql`select name from callers where phone = ${phone}`.then((r) => !!r[0]?.name).catch(() => false);
     const intro = has ? CONSENT_INTRO_UPDATE : CONSENT_INTRO_NEW;
-    return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 15 }));
+    return ask([await V(intro + CONSENT_PROMPT)]);
   }
-  if (input === '1') return reply(digitsRead([await say(TERMS_TEXT, { cache: true, voice: 'he-IL-AvriNeural' }), await V(CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 15 }));
-  if (input === '2') { await recordConsent(phone, TERMS_VERSION); return null; } // אושר - ממשיכים
-  // לא הקישו / הקשה אחרת - חוזרים על הבקשה, עד 3 פעמים
+  logError('consent-dbg', `cs${n}=${JSON.stringify(input)} · params=${Object.keys(p).filter((k) => /^cs/.test(k)).map((k) => k + '=' + p[k]).join(',')}`);
+  if (input === '1') return ask([await say(TERMS_TEXT, { cache: true, voice: 'he-IL-AvriNeural' }), await V(CONSENT_PROMPT)]);
+  if (input === '2') { await recordConsent(phone, TERMS_VERSION); return null; } // אושר - ממשיכים לרישום/שימוש
+  // הקשה לא זוהתה - חוזרים על הבקשה פעמיים, ואז מניחים לעבור (לא חוסמים את הקו) ומסמנים ביומן
   const t = Number((await loadState(`consent-${callId}`).catch(() => null))?.t) || 0;
-  if (t >= 3) return reply(`id_list_message=${await V('כדי להשתמש בבוטי יש לאשר את תנאי השימוש. נסו שוב בשיחה הבאה. להתראות.')}&go_to_folder=/`);
+  if (t >= 2) { logError('consent', `אישור לא נקלט אחרי ${t + 1} ניסיונות (ממשיכים בלי לחסום) · ${phone} · '${input}'`); return null; }
   await saveState(`consent-${callId}`, { t: t + 1 });
-  return reply(digitsRead([await V('לא שמעתי בחירה. ' + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 15 }));
+  return ask([await V('לא שמעתי. לשמיעת תנאי השימוש הקישו 1. לאישור הקישו 2.')]);
 }
 
 // בקשה לשנות את השם ("תשנה את השם שלי", "אני רוצה לעדכן את השם")
@@ -377,6 +379,13 @@ async function handle(request, { mode = '' } = {}) {
     .sort((a, b) => a - b);
   const n = recs.length ? recs[recs.length - 1] : 0;
 
+  // שער אישור תנאי שימוש - מוקדם ככל האפשר, לפני כל שאר הזרימה, כדי שלא יתערבב איתה.
+  // רץ בכניסה (n===0) או כשחוזרת הקשת אישור (cs). מנוטרל כברירת מחדל עד שנאשר שהקליטה עובדת.
+  if (!SEARCH && hasDb && !phone.startsWith('hidden') && p.hangup !== 'yes' && (n === 0 || Object.keys(p).some((k) => /^cs\d+$/.test(k)))) {
+    const cg = await consentGate(p, callId, phone).catch((e) => { logError('consent', e); return null; });
+    if (cg) return cg;
+  }
+
   // דילוג על התשובה בסולמית: התשובה הושמעה כ"הקשה" (skipRead). כשהיא נגמרת או שהקישו סולמית - ממשיכים לשאלה הבאה
   const skipKey = Object.keys(p).find((k) => k === `sk${n}q` || k === `sk${n}n`);
   if (n > 0 && skipKey) return reply(recordRead(await say(skipKey.endsWith('q') ? REPLY_Q : NEXT_Q, { cache: true, ...vo }), n + 1));
@@ -449,12 +458,6 @@ async function handle(request, { mode = '' } = {}) {
       if (r.error === 'already' || keys.length >= 2) return await go(r.error === 'already' ? '' : 'לא מצאתי את המספר הזה, נמשיך בלי.');
       return reply(digitsRead([await say(r.error === 'self' ? 'זה המספר שלכם. הקישו את המספר של מי שהמליץ, או סולמית כדי לדלג.' : 'המספר הזה לא מוכר אצלנו. נסו שוב, או הקישו סולמית כדי לדלג.', { cache: true })], `rf${keys.length + 1}`, { min: 1, max: 10, secWait: 15 }));
     } catch (e) { logError('ai-call', e); }
-  }
-
-  // שער אישור תנאי שימוש: משתמש חדש או מי שהתנאים התעדכנו - חייב לאשר לפני רישום/שימוש
-  if (!SEARCH && hasDb && !phone.startsWith('hidden') && (n === 0 || Object.keys(p).some((k) => /^cs\d+$/.test(k)))) {
-    const cg = await consentGate(p, callId, phone).catch((e) => { logError('consent', e); return null; });
-    if (cg) return cg;
   }
 
   // רישום שם (שיחה ראשונה) - יש תשובות לשלב השם ועוד אין שאלות
