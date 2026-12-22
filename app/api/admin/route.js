@@ -16,7 +16,7 @@ import { runCleanup } from '../../../lib/cleanup.js';
 import { warmVoting } from '../../../lib/voting-voice.js';
 import { bg } from '../../../lib/bg.js';
 import { geminiKeyCount, groqKeyCount, diagnose } from '../../../lib/ai.js';
-import { listSystems, setSystemStatus, deleteSystem, systemsMonitor, checkSystem, checkAllSystems, refreshAllSystems, renewSystemAddress, systemUsers } from '../../../lib/systems.js';
+import { listSystems, setSystemStatus, deleteSystem, systemsMonitor, checkSystem, checkAllSystems, refreshAllSystems, renewSystemAddress, systemUsers, SYSTEM_MENU_TEXT } from '../../../lib/systems.js';
 import { hasDb as dbOn, sql } from '../../../lib/db.js';
 
 export const dynamic = 'force-dynamic';
@@ -526,6 +526,26 @@ async function handle(request, ctx, internal = false) {
     if (path === 'settings' && method === 'POST') {
       await setSettings(await body(request));
       return json({ ok: true, settings: await getSettings() });
+    }
+
+    // ----- טקסטים של התפריטים (לתצוגה והעתקה בלשונית תפריט האתר) -----
+    if (path === 'menu/texts' && method === 'GET') {
+      const s = await getSettings().catch(() => ({}));
+      return json({
+        main: s['menu.text'] || '',
+        system: s['systems.menuText'] || SYSTEM_MENU_TEXT,
+        path: s['menu.path'] || '/M1000',
+        customAudio: s['menu.customAudio'] !== false, // true = הודעה מוקלטת ידנית (ברירת מחדל)
+      });
+    }
+    // שמירת טקסט התפריט הראשי (בלי להפיק אודיו - רק הטקסט לעיון/העתקה)
+    if (path === 'menu/texts' && method === 'POST') {
+      const b = await body(request);
+      const patch = {};
+      if (typeof b.main === 'string') patch['menu.text'] = b.main.trim();
+      if (typeof b.system === 'string') patch['systems.menuText'] = b.system.trim();
+      if (Object.keys(patch).length) await setSettings(patch);
+      return json({ ok: true });
     }
 
     // ----- תפריט ראשי (יצירת קובץ קול) -----

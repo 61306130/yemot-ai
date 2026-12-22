@@ -397,10 +397,10 @@ async function handle(request, { mode = '' } = {}) {
     if (back) return reply(recordRead(await say(back, { cache: true }), n + 1));
   }
 
-  // תשובה להודעת המגבלה היומית: 1 = לפתיחת מערכת אישית (שלוחת הכוכבית), אחרת חזרה לתפריט
+  // תשובה להודעת המגבלה היומית: כוכבית או 1 = לפתיחת מערכת אישית (שלוחת הכוכבית), אחרת חזרה לתפריט
   if (p.lim !== undefined) {
     const folder = (await getSettings().catch(() => ({})))['bot.upgradeFolder'] || '/Star';
-    if (p.lim === '1') return reply(`go_to_folder=${folder}`);
+    if (p.lim === '*' || p.lim === '1') return reply(`go_to_folder=${folder}`);
     if (p.lim === '2') {
       const digits = phone.startsWith('hidden') ? '' : phone.split('').join(' ');
       return reply(`id_list_message=${await say(`ככה זה עובד: ספרו לחבר על בוטי. בשיחה הראשונה שלו הוא יתבקש להקיש את מספר הטלפון של מי שהמליץ, ואז שניכם מקבלים עוד ${REF_BONUS} שאלות ביום לשבוע הקרוב. כל חבר נוסף מוסיף עוד שבוע.${digits ? ` המספר שלכם הוא: ${digits}.` : ''} להתראות!`, { cache: true })}&go_to_folder=/`);
@@ -549,7 +549,7 @@ async function handle(request, { mode = '' } = {}) {
         return reply(tapRead([await say(
           `הגעתם למגבלה היומית של ${limit} שאלות. יש שתי דרכים לקבל עוד שאלות: ` +
           `לפתוח מערכת אישית בחינם, ולקבל ${ownerLimit} שאלות ביום, או לצרף חבר לבוטי, ולקבל עוד ${REF_BONUS} שאלות ביום לשבוע הקרוב. ` +
-          'לפתיחת מערכת אישית, הקישו 1. לשמוע איך מצרפים חבר, הקישו 2. לחזרה לתפריט, הקישו 3 או המתינו.', { cache: true })], 'lim', 8));
+          'לפתיחת מערכת אישית, הקישו כוכבית או אחת. לשמוע איך מצרפים חבר, הקישו 2. לחזרה לתפריט, הקישו 3 או המתינו.', { cache: true })], 'lim', 8));
       }
     }
   } catch (e) {

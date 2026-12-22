@@ -1223,7 +1223,7 @@ function SystemsTab(props) {
   const [sub, setSub] = useState('list');
   return (
     <>
-      <div className="vt-tabs">{[['list', 'מערכות שחוברו'], ['menu', 'התפריט הראשי']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      <div className="vt-tabs">{[['list', 'מערכות שחוברו'], ['menu', 'תפריט האתר']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
       {sub === 'list' ? <Systems {...props} /> : <MenuTab {...props} />}
     </>
   );
@@ -2498,12 +2498,63 @@ function VoicePreview({ api, notify, voice, rate }) {
 }
 
 /* ============================ תפריט ראשי ============================ */
-function MenuTab() {
+function MenuTab({ api, notify }) {
+  const [d, reload] = useLoad(() => api('menu/texts'), [api]);
+  const [main, setMain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null);
+  useEffect(() => { if (d) setMain(d.main || ''); }, [d]);
+  const dirty = !!(d && main.trim() !== (d.main || '').trim());
+  const copy = async (t) => {
+    try { await navigator.clipboard.writeText(t); notify('הטקסט הועתק'); }
+    catch { notify('ההעתקה נכשלה — סמנו והעתיקו ידנית', 'err'); }
+  };
+  const saveText = async () => {
+    try { await api('menu/texts', { method: 'POST', body: { main: main.trim() } }); notify('הטקסט נשמר'); reload(); }
+    catch (e) { notify(e.message, 'err'); }
+  };
+  const regen = async () => {
+    if (!confirm('להפיק מחדש את האודיו של התפריט הראשי וכל המערכות מהטקסט, ולהעלות לימות? זה יחליף את ההקלטה הנוכחית בקול ממוחשב.')) return;
+    setBusy(true); setStatus(null);
+    try {
+      if (dirty) await api('menu/texts', { method: 'POST', body: { main: main.trim() } });
+      const r = await api('voice/regen', { method: 'POST', body: { step: 'menus' } });
+      setStatus(r); reload(); notify('האודיו הופק והועלה');
+    } catch (e) { notify(e.message, 'err'); }
+    finally { setBusy(false); }
+  };
+  if (!d) return <><Head title="תפריט האתר" /><Loading /></>;
+  const H = ({ icon, t, p, right }) => (
+    <div className="ch"><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><span className="hicon" style={{ fontSize: 20 }}>{icon}</span><div><h3>{t}</h3><p>{p}</p></div></div>{right}</div>
+  );
+  const sysOk = Array.isArray(status?.systems) ? status.systems.filter((s) => !s.error).length : null;
+  const sysBad = Array.isArray(status?.systems) ? status.systems.filter((s) => s.error).length : 0;
   return (
     <>
-      <Head title="תפריט ראשי" sub="הודעת הפתיחה של השלוחה הראשית" />
-      <div className="card glass" style={{ maxWidth: 680 }}>
-        <Empty icon="🎙️" text="הודעת התפריט היא קובץ מוקלט (בקו הראשי ובכל המערכות), ולא משתנה מהאתר. להחלפה - שולחים קובץ חדש לבניית המערכת." />
+      <Head title="תפריט האתר" sub="הטקסטים של הודעות הפתיחה — לעיון, העתקה והפקה" right={<button className={`btn ${dirty ? '' : 'ghost'}`} onClick={saveText} disabled={!dirty}>שמירת טקסט</button>} />
+      <div className="grid cols">
+        <div className="card glass">
+          <H icon="📞" t="התפריט של הקו הראשי" p="כולל את כל השירותים והפודקאסטים" right={<button className="btn ghost sm" onClick={() => copy(main)}>העתקה</button>} />
+          <textarea className="inp" style={{ minHeight: 210, lineHeight: 1.9 }} value={main} onChange={(e) => setMain(e.target.value)} />
+          <div className="fhint" style={{ margin: '10px 0 0' }}>מקשים: 1 בוטי · 2 חדשות · 3 תחבורה · 4 חנויות ועסקים · 5 תרגומון · 6 מזג אוויר · 8 פודקאסטים · 0 פנייה להנהלה · כוכבית פתיחת מערכת · סולמית תקנון.</div>
+        </div>
+        <div className="card glass">
+          <H icon="🧩" t="התפריט של מערכות המשתמשים" p="הגרסה המקוצרת למערכות שנפתחות דרך כוכבית" right={<button className="btn ghost sm" onClick={() => copy(d.system)}>העתקה</button>} />
+          <div className="inp" style={{ minHeight: 150, whiteSpace: 'pre-wrap', lineHeight: 1.9, background: 'rgba(0,0,0,.15)' }}>{d.system}</div>
+          <div className="fhint" style={{ margin: '10px 0 0' }}>הטקסט הזה משמש לכל מערכות המשתמשים — להעתקה בלבד.</div>
+        </div>
+      </div>
+
+      <div className="card glass" style={{ marginTop: 16 }}>
+        <H icon="🎙️" t="הפקת האודיו והעלאה לימות" p="יוצר קובץ קול מהטקסט ומעלה לקו הראשי ולכל המערכות" />
+        <div className="fhint" style={{ margin: '0 0 14px' }}>כרגע הודעת התפריט היא הקלטה אנושית. אפשר להעתיק את הטקסט ולהקליט בעצמך, או ללחוץ כאן כדי להפיק אוטומטית בקול ממוחשב ולהעלות — זה יחליף את ההקלטה.</div>
+        <button className="btn" onClick={regen} disabled={busy}>{busy ? <><span className="spin" /> מפיק ומעלה…</> : 'הפקה והעלאה עכשיו'}</button>
+        {status && (
+          <div style={{ marginTop: 16 }}>
+            <div className="swrow"><div className="tx"><b>קו ראשי</b><span>{status.main?.error ? '❌ ' + status.main.error : status.main ? '✅ הועלה בהצלחה' : '—'}</span></div></div>
+            {sysOk !== null && <div className="fhint" style={{ marginTop: 10 }}>מערכות משתמשים: {sysOk} הצליחו{sysBad ? `, ${sysBad} נכשלו` : ''}.</div>}
+          </div>
+        )}
       </div>
     </>
   );
