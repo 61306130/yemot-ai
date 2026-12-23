@@ -17,8 +17,8 @@ import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
 import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
-// מתג ראשי לשער אישור התנאים. אפשר לכבות מיידית בלי פריסה: CONSENT_GATE=0 ב-Vercel
-const CONSENT_ON = process.env.CONSENT_GATE !== '0';
+// שער אישור התנאים הוסר לפי בקשה. להפעלה מחדש בעתיד: CONSENT_GATE=1 ב-Vercel
+const CONSENT_ON = process.env.CONSENT_GATE === '1';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
