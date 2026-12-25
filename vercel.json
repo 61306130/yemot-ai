@@ -23,10 +23,6 @@
     {
       "path": "/api/cleanup",
       "schedule": "30 1 * * *"
-    },
-    {
-      "path": "/api/news-refresh",
-      "schedule": "5 * * * *"
     }
   ],
   "regions": [
