@@ -24,9 +24,10 @@ export async function GET(request) {
     const force = new URL(request.url).searchParams.get('force') === '1';
     const { minute } = israelNow();
     const holy = (await holyState()).holy;
-    // בחצי השעה בונים רק אם המהדורה ישנה מאוד (למשל מיד אחרי צאת השבת)
+    // בונים כשהמהדורה ישנה מ-50 דקות (כך שכל טריגר - Vercel או Cloudflare - בונה רק כשצריך, בלי כפילות)
     const age = (await anyBulletin().catch(() => null))?.ageMs ?? Infinity;
-    const skip = holy ? 'shabbat' : isNight() ? 'night' : minute >= 30 && age < 90 * 60e3 ? 'half-hour' : null;
+    void minute;
+    const skip = holy ? 'shabbat' : isNight() ? 'night' : age < 50 * 60e3 ? 'fresh' : null;
     if (!force && skip) {
       const ops = await runPendingOps().catch(() => []);
       return Response.json({ ok: true, skipped: skip, ops });
