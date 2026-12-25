@@ -98,7 +98,7 @@ async function nameFlow(p, callId, phone) {
 async function consentGate(p, callId, phone) {
   if (!hasDb || phone.startsWith('hidden')) return null;
   if (!CONSENT_ON) return null;
-  const keys = Object.keys(p).filter((k) => /^cs\d+$/.test(k)).map((k) => +k.slice(1));
+  const keys = Object.keys(p).filter((k) => /^cs\d+$/.test(k)).map((k) => +k.slice(2));
   const n = keys.length ? Math.max(...keys) : 0;
   const input = n ? String(p[`cs${n}`]) : null;
   const next = `cs${n + 1}`;
