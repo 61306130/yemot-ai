@@ -5,7 +5,7 @@ import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 
 import { hasDb, sql, startCall, getHistory, saveTurn, endCall } from '../../../lib/db.js';
 import { aiPrefs, transcribe, transcribeAny, answer as aiAnswer, searchAnswer, moderate, confirmBlock, filterAllowList } from '../../../lib/ai.js';
-import { say, callFileName, plainTts, stripLangTags } from '../../../lib/voice.js';
+import { say, sayChunks, callFileName, plainTts, stripLangTags } from '../../../lib/voice.js';
 import { getSettings, logError, loadState, saveState } from '../../../lib/store.js';
 import { catHe, filterSettings, filterRule, findBlocked, strikesToday, addStrike, STRIKES_PER_DAY, LOCKED_REPLY, lockedText, WARN_REPLY, replyFor, SOFT_CATS } from '../../../lib/filter.js';
 import { recordRead as recordAs, tapRead } from '../../../lib/yemot.js';
@@ -16,7 +16,7 @@ import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../.
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
-import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, PRIVACY_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
+import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, PRIVACY_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE, CONSENT_DONE } from '../../../lib/terms.js';
 // שער אישור התנאים פעיל כברירת מחדל. לכיבוי חירום: CONSENT_GATE=0 ב-Vercel
 const CONSENT_ON = process.env.CONSENT_GATE !== '0';
 
@@ -103,7 +103,6 @@ async function consentGate(p, callId, phone) {
   const input = n ? String(p[`cs${n}`]) : null;
   const next = `cs${n + 1}`;
   const V = (t) => say(t, { cache: true });
-  const VL = (t) => say(t, { cache: true, voice: 'he-IL-AvriNeural', long: true }); // טקסטים ארוכים כמו בשלוחת המידע
   const csDump = Object.keys(p).filter((k) => /^cs/.test(k)).map((k) => `${k}=${p[k]}`).join(',') || '-';
   if (n === 0) {
     const need = await needsConsent(phone);
@@ -114,11 +113,16 @@ async function consentGate(p, callId, phone) {
     return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
   }
   logError('consent-dbg', `הקשה · phone=${phone} · n=${n} · input=${JSON.stringify(input)} · cs=${csDump}`);
-  if (input === '2') { await recordConsent(phone, TERMS_VERSION).catch(() => {}); return null; } // אושר ונשמר - ממשיכים
+  if (input === '2') {
+    // אושר ונשמר. משמיעים הודעת אישור, ואז מחזירים לקו - needsConsent כבר false, אז ממשיכים רגיל.
+    await recordConsent(phone, TERMS_VERSION).catch(() => {});
+    return reply(`id_list_message=${await V(CONSENT_DONE)}&go_to_folder=/`);
+  }
   if (input === '1') {
-    // השמעת הפרטים המלאים (מדיניות פרטיות + תקנון, אותם טקסטים כמו בשלוחת המידע).
-    // הקשה על מקש כלשהו תוך כדי ההשמעה עוצרת ומחזירה לתפריט (digitsRead קולט את ההקשה כבחירה הבאה).
-    return reply(digitsRead([await VL(PRIVACY_TEXT), await VL(TERMS_TEXT), await V(CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
+    // השמעת הפרטים המלאים (מדיניות פרטיות + תקנון) מתוך הקלטות קבועות שהוכנו מראש (קטעים קצרים במטמון),
+    // בלי הקראה חיה ארוכה שנכשלת. הקשה על מקש כלשהו תוך כדי ההשמעה עוצרת ומחזירה לתפריט.
+    const detail = [...await sayChunks(PRIVACY_TEXT), ...await sayChunks(TERMS_TEXT), await V(CONSENT_PROMPT)];
+    return reply(digitsRead(detail, next, { min: 1, max: 1, secWait: 20 }));
   }
   // כל קלט אחר (שקט, הקשה לא רלוונטית, או דילוג תוך כדי השמעה) - חוזרים לתפריט. אין שום דרך לעקוף: רק 2 ממשיך.
   return reply(digitsRead([await V(CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));

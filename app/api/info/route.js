@@ -1,7 +1,7 @@
 // שלוחת הסבר ומידע: מה זה בוטי, מדיניות פרטיות, ותנאי שימוש. מקש 0 = חזרה לתפריט הראשי.
 // הגדרה בימות: type=api, api_link=https://<דומיין>/api/info
 import { reply, readParams, digitsRead } from '../../../lib/yemot.js';
-import { say } from '../../../lib/voice.js';
+import { say, sayChunks } from '../../../lib/voice.js';
 import { loadState, saveState, getSettings } from '../../../lib/store.js';
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 import { trackEntry } from '../../../lib/entries.js';
@@ -31,11 +31,10 @@ async function handle(request) {
 
   if (!n) { await saveState(key, { silent: 0 }); return ask(); }
   if (input === '0') return reply('go_to_folder=/');
-  // טקסטים ארוכים (פרטיות, תקנון) בקול מיקרוסופט, עם long כדי שלא ייכשלו בטיימאאוט ויישמעו שקט
-  const VL = (t) => say(t, { cache: true, voice: 'he-IL-AvriNeural', long: true });
+  // טקסטים ארוכים (פרטיות, תקנון): הקלטות קבועות שהוכנו מראש בקטעים קצרים (מטמון) - מהיר ואמין, בלי הקראה חיה ארוכה
   if (input === '1') return reply(digitsRead([await V(ABOUT), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
-  if (input === '2') return reply(digitsRead([await VL(PRIVACY), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
-  if (input === '3') return reply(digitsRead([await VL(TERMS), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
+  if (input === '2') return reply(digitsRead([...await sayChunks(PRIVACY), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
+  if (input === '3') return reply(digitsRead([...await sayChunks(TERMS), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
   if (input === 'None' || !input) {
     const silent = (Number((await loadState(key).catch(() => null))?.silent) || 0) + 1;
     await saveState(key, { silent });
