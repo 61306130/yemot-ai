@@ -3,8 +3,8 @@
 import { refreshBulletin, bulletinText, isNight, israelNow, anyBulletin } from '../../../lib/news.js';
 import { holyState } from '../../../lib/shabbat.js';
 import { say } from '../../../lib/voice.js';
-import { getSettings } from '../../../lib/store.js';
 import { runPendingOps } from '../../../lib/ops.js';
+import { waitUntil } from '@vercel/functions';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 180;
@@ -17,32 +17,24 @@ function allowed(request) {
   return false;
 }
 
+// העבודה הכבדה (רענון חדשות + הכנת הקול). רצה ברקע כדי שהטריגר יקבל 200 מיד -
+// cron-job.org קוצב 30 שניות, אבל השרת ממשיך עד 180 שניות.
+async function doRefresh(force) {
+  try {
+    await (await import('../../../lib/terms.js')).warmInfoAudio().catch(() => {}); // חימום אודות/פרטיות/תקנון (ממטמון אחרי הפעם הראשונה)
+    const holy = (await holyState()).holy;
+    const age = (await anyBulletin().catch(() => null))?.ageMs ?? Infinity;
+    const skip = holy ? 'shabbat' : isNight() ? 'night' : age < 50 * 60e3 ? 'fresh' : null;
+    if (!force && skip) { await runPendingOps().catch(() => []); return; }
+    const b = await refreshBulletin();
+    await say(bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch(() => {}); // מכינים את מהדורת החדשות מראש
+    await runPendingOps().catch(() => []);
+  } catch (e) { console.error('news-refresh bg:', String(e?.message || e).slice(0, 200)); }
+}
+
 export async function GET(request) {
   if (!allowed(request)) return new Response('Not found', { status: 404 });
-  try {
-    // חימום הקול של שלוחת המידע (אודות/פרטיות/תקנון) מראש - זול אחרי הפעם הראשונה (מטמון)
-    await (await import('../../../lib/terms.js')).warmInfoAudio().catch(() => {});
-    // מהדורה פעם בשעה (הטריגר רץ כל חצי שעה - בחצי השעה השנייה רק הפעולות החד-פעמיות). בלילה - רק לפי בקשה
-    const force = new URL(request.url).searchParams.get('force') === '1';
-    const { minute } = israelNow();
-    const holy = (await holyState()).holy;
-    // בונים כשהמהדורה ישנה מ-50 דקות (כך שכל טריגר - Vercel או Cloudflare - בונה רק כשצריך, בלי כפילות)
-    const age = (await anyBulletin().catch(() => null))?.ageMs ?? Infinity;
-    void minute;
-    const skip = holy ? 'shabbat' : isNight() ? 'night' : age < 50 * 60e3 ? 'fresh' : null;
-    if (!force && skip) {
-      const ops = await runPendingOps().catch(() => []);
-      return Response.json({ ok: true, skipped: skip, ops });
-    }
-    const b = await refreshBulletin();
-    // הכנת הקול מראש במערכת הראשית, כדי שהמתקשר הראשון לא יחכה.
-    // לא בקול Chirp - שם כל הקראה עולה מהמכסה, אז מקריאים רק כשמישהו באמת מאזין
-    const st = await getSettings().catch(() => ({}));
-    await say(bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch(() => {}); // מקליטים מראש בקול של מייקרוסופט (כמו בשלוחה)
-    const ops = await runPendingOps().catch(() => []);
-    return Response.json({ ok: true, items: b.items.length, createdAt: b.createdAt, ops });
-  } catch (e) {
-    console.error('news-refresh:', e);
-    return Response.json({ ok: false, error: String(e?.message || e).slice(0, 200) }, { status: 500 });
-  }
+  const force = new URL(request.url).searchParams.get('force') === '1';
+  waitUntil(doRefresh(force)); // מריצים ברקע ומחזירים מיד
+  return Response.json({ ok: true, triggered: true });
 }
