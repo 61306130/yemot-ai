@@ -16,9 +16,9 @@ import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../.
 import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
-import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
-// שער אישור התנאים הוסר לפי בקשה. להפעלה מחדש בעתיד: CONSENT_GATE=1 ב-Vercel
-const CONSENT_ON = process.env.CONSENT_GATE === '1';
+import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, PRIVACY_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE } from '../../../lib/terms.js';
+// שער אישור התנאים פעיל כברירת מחדל. לכיבוי חירום: CONSENT_GATE=0 ב-Vercel
+const CONSENT_ON = process.env.CONSENT_GATE !== '0';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -103,21 +103,21 @@ async function consentGate(p, callId, phone) {
   const input = n ? String(p[`cs${n}`]) : null;
   const next = `cs${n + 1}`;
   const V = (t) => say(t, { cache: true });
-  const ask = (msgs) => reply(digitsRead(msgs, next, { min: 1, max: 1, secWait: 20 }));
+  const VL = (t) => say(t, { cache: true, voice: 'he-IL-AvriNeural', long: true }); // טקסטים ארוכים כמו בשלוחת המידע
   if (n === 0) {
-    if (!(await needsConsent(phone))) return null; // כבר אישר את הגרסה הנוכחית
+    if (!(await needsConsent(phone))) return null; // כבר אישר את הגרסה הנוכחית - אין צורך שוב
     const has = await sql`select name from callers where phone = ${phone}`.then((r) => !!r[0]?.name).catch(() => false);
     const intro = has ? CONSENT_INTRO_UPDATE : CONSENT_INTRO_NEW;
-    return ask([await V(intro + CONSENT_PROMPT)]);
+    return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
   }
-  logError('consent-dbg', `cs${n}=${JSON.stringify(input)} · params=${Object.keys(p).filter((k) => /^cs/.test(k)).map((k) => k + '=' + p[k]).join(',')}`);
-  if (input === '1') return ask([await say(TERMS_TEXT, { cache: true, voice: 'he-IL-AvriNeural' }), await V(CONSENT_PROMPT)]);
-  if (input === '2') { await recordConsent(phone, TERMS_VERSION); return null; } // אושר - ממשיכים לרישום/שימוש
-  // הקשה לא זוהתה - חוזרים על הבקשה פעמיים, ואז מניחים לעבור (לא חוסמים את הקו) ומסמנים ביומן
-  const t = Number((await loadState(`consent-${callId}`).catch(() => null))?.t) || 0;
-  if (t >= 2) { logError('consent', `אישור לא נקלט אחרי ${t + 1} ניסיונות (ממשיכים בלי לחסום) · ${phone} · '${input}'`); return null; }
-  await saveState(`consent-${callId}`, { t: t + 1 });
-  return ask([await V('לא שמעתי. לשמיעת תנאי השימוש הקישו 1. לאישור הקישו 2.')]);
+  if (input === '2') { await recordConsent(phone, TERMS_VERSION).catch(() => {}); return null; } // אושר ונשמר - ממשיכים
+  if (input === '1') {
+    // השמעת הפרטים המלאים (מדיניות פרטיות + תקנון, אותם טקסטים כמו בשלוחת המידע).
+    // הקשה על מקש כלשהו תוך כדי ההשמעה עוצרת ומחזירה לתפריט (digitsRead קולט את ההקשה כבחירה הבאה).
+    return reply(digitsRead([await VL(PRIVACY_TEXT), await VL(TERMS_TEXT), await V(CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
+  }
+  // כל קלט אחר (שקט, הקשה לא רלוונטית, או דילוג תוך כדי השמעה) - חוזרים לתפריט. אין שום דרך לעקוף: רק 2 ממשיך.
+  return reply(digitsRead([await V(CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
 }
 
 // בקשה לשנות את השם ("תשנה את השם שלי", "אני רוצה לעדכן את השם")
