@@ -17,8 +17,8 @@ import { waitUntil } from '@vercel/functions';
 import { holdMusic } from '../../../lib/music.js';
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
 import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, PRIVACY_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE, CONSENT_DONE } from '../../../lib/terms.js';
-// שער אישור התנאים פעיל כברירת מחדל. לכיבוי חירום: CONSENT_GATE=0 ב-Vercel
-const CONSENT_ON = process.env.CONSENT_GATE !== '0';
+// שער אישור התנאים כבוי כברירת מחדל (יציבות). להפעלה: CONSENT_GATE=1 ב-Vercel
+const CONSENT_ON = process.env.CONSENT_GATE === '1';
 
 // ניקוי שם שהמתקשר אמר ("שמי ישראל כהן" -> "ישראל כהן")
 function cleanName(t) {
@@ -108,8 +108,6 @@ async function consentGate(p, callId, phone) {
     const need = await needsConsent(phone);
     logError('consent-dbg', `כניסה · phone=${phone} · needsConsent=${need} · cs=${csDump}`);
     if (!need) return null; // כבר אישר את הגרסה הנוכחית - אין צורך שוב
-    // חימום ההקלטות של הפרטים ברקע, כך שאם יקישו 1 הן כבר מוכנות במטמון (לא חוסם את התפריט)
-    waitUntil(sayChunks(PRIVACY_TEXT).then(() => sayChunks(TERMS_TEXT)).catch(() => {}));
     const has = await sql`select name from callers where phone = ${phone}`.then((r) => !!r[0]?.name).catch(() => false);
     const intro = has ? CONSENT_INTRO_UPDATE : CONSENT_INTRO_NEW;
     return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
