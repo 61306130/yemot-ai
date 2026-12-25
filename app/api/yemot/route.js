@@ -108,6 +108,8 @@ async function consentGate(p, callId, phone) {
     const need = await needsConsent(phone);
     logError('consent-dbg', `כניסה · phone=${phone} · needsConsent=${need} · cs=${csDump}`);
     if (!need) return null; // כבר אישר את הגרסה הנוכחית - אין צורך שוב
+    // חימום ההקלטות של הפרטים ברקע, כך שאם יקישו 1 הן כבר מוכנות במטמון (לא חוסם את התפריט)
+    waitUntil(sayChunks(PRIVACY_TEXT).then(() => sayChunks(TERMS_TEXT)).catch(() => {}));
     const has = await sql`select name from callers where phone = ${phone}`.then((r) => !!r[0]?.name).catch(() => false);
     const intro = has ? CONSENT_INTRO_UPDATE : CONSENT_INTRO_NEW;
     return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
