@@ -20,6 +20,8 @@ function allowed(request) {
 export async function GET(request) {
   if (!allowed(request)) return new Response('Not found', { status: 404 });
   try {
+    // חימום הקול של שלוחת המידע (אודות/פרטיות/תקנון) מראש - זול אחרי הפעם הראשונה (מטמון)
+    await (await import('../../../lib/terms.js')).warmInfoAudio().catch(() => {});
     // מהדורה פעם בשעה (הטריגר רץ כל חצי שעה - בחצי השעה השנייה רק הפעולות החד-פעמיות). בלילה - רק לפי בקשה
     const force = new URL(request.url).searchParams.get('force') === '1';
     const { minute } = israelNow();
