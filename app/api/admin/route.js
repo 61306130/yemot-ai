@@ -579,10 +579,14 @@ async function handle(request, ctx, internal = false) {
       };
       const mainToken = process.env.YEMOT_TOKEN;
       const out = { main: null, systems: null };
-      if (!mainToken) return json({ error: 'אין טוקן ראשי מוגדר' }, 500);
-      const r = await uploadWav(mainToken);
-      out.main = r.responseStatus === 'OK' ? 'ok' : (r.message || 'כשל');
-      if (scope === 'all' && dbOn) {
+      const doMain = scope === 'main' || scope === 'all';
+      const doSystems = scope === 'systems' || scope === 'all';
+      if (doMain) {
+        if (!mainToken) return json({ error: 'אין טוקן ראשי מוגדר' }, 500);
+        const r = await uploadWav(mainToken);
+        out.main = r.responseStatus === 'OK' ? 'ok' : (r.message || 'כשל');
+      }
+      if (doSystems && dbOn) {
         const rows = await sql`select did, password from systems where status = 'active' and coalesce(kind,'full') = 'full'`.catch(() => []);
         let ok = 0, fail = 0;
         for (const row of rows) {
@@ -591,9 +595,10 @@ async function handle(request, ctx, internal = false) {
         }
         out.systems = { ok, fail, total: rows.length };
       }
-      // מסמנים שיש הקלטה מותאמת
-      await setSettings({ 'menu.customAudio': true }).catch(() => {});
-      return json({ ok: out.main === 'ok', ...out });
+      // מסמנים שיש הקלטה מותאמת (רק אם נגענו בקו הראשי)
+      if (doMain && out.main === 'ok') await setSettings({ 'menu.customAudio': true }).catch(() => {});
+      const ok = (!doMain || out.main === 'ok') && (!doSystems || !!out.systems);
+      return json({ ok, ...out });
     }
 
     // ----- תפריט ראשי (יצירת קובץ קול) -----

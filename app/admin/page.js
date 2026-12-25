@@ -2527,7 +2527,8 @@ function MenuTab({ api, notify }) {
   useEffect(() => { if (d) setMain(d.main || ''); }, [d]);
   const uploadAudio = async () => {
     if (!file) { notify('בחרו קודם קובץ קול', 'err'); return; }
-    if (upScope === 'all' && !confirm('להעלות את הקובץ לקו הראשי ולכל המערכות המחוברות? זה יחליף את הודעת התפריט בכולן.')) return;
+    const warn = upScope === 'all' ? 'לקו הראשי ולכל המערכות המחוברות' : upScope === 'systems' ? 'לכל המערכות המחוברות (לא לקו הראשי)' : null;
+    if (warn && !confirm(`להעלות את הקובץ ${warn}? זה יחליף את הודעת התפריט שם.`)) return;
     setUpBusy(true); setUpStatus(null);
     try {
       const fd = new FormData();
@@ -2598,14 +2599,14 @@ function MenuTab({ api, notify }) {
           style={{ display: 'block', marginBottom: 14, fontSize: 14, color: 'var(--muted)' }} />
         <div className="fsec">להעלות ל:</div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-          {[['main', 'הקו הראשי בלבד'], ['all', 'הקו הראשי + כל המערכות']].map(([k, l]) => (
+          {[['main', 'הקו הראשי בלבד'], ['systems', 'המערכות בלבד'], ['all', 'הראשי + המערכות']].map(([k, l]) => (
             <button key={k} className={`btn ${upScope === k ? '' : 'ghost'} sm`} onClick={() => setUpScope(k)}>{l}</button>
           ))}
         </div>
         <button className="btn" onClick={uploadAudio} disabled={upBusy || !file}>{upBusy ? <><span className="spin" /> מעלה…</> : 'העלאת הקובץ'}</button>
         {upStatus && (
           <div style={{ marginTop: 16 }}>
-            <div className="swrow"><div className="tx"><b>קו ראשי</b><span>{upStatus.main === 'ok' ? '✅ הועלה בהצלחה' : '❌ ' + (upStatus.main || 'כשל')}</span></div></div>
+            {upStatus.main !== null && <div className="swrow"><div className="tx"><b>קו ראשי</b><span>{upStatus.main === 'ok' ? '✅ הועלה בהצלחה' : '❌ ' + (upStatus.main || 'כשל')}</span></div></div>}
             {upStatus.systems && <div className="fhint" style={{ marginTop: 10 }}>מערכות: {upStatus.systems.ok} הצליחו{upStatus.systems.fail ? `, ${upStatus.systems.fail} נכשלו` : ''} (מתוך {upStatus.systems.total}).</div>}
           </div>
         )}
