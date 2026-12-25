@@ -31,8 +31,8 @@ async function handle(request) {
 
   if (!n) { await saveState(key, { silent: 0 }); return ask(); }
   if (input === '0') return reply('go_to_folder=/');
-  // טקסטים ארוכים (פרטיות, תקנון) בקול מיקרוסופט כדי לא לבזבז את מכסת Chirp
-  const VL = (t) => say(t, { cache: true, voice: 'he-IL-AvriNeural' });
+  // טקסטים ארוכים (פרטיות, תקנון) בקול מיקרוסופט, עם long כדי שלא ייכשלו בטיימאאוט ויישמעו שקט
+  const VL = (t) => say(t, { cache: true, voice: 'he-IL-AvriNeural', long: true });
   if (input === '1') return reply(digitsRead([await V(ABOUT), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
   if (input === '2') return reply(digitsRead([await VL(PRIVACY), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
   if (input === '3') return reply(digitsRead([await VL(TERMS), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
