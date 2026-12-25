@@ -548,6 +548,54 @@ async function handle(request, ctx, internal = false) {
       return json({ ok: true });
     }
 
+    // ----- העלאת קובץ קול לתפריט (הקלטה של המשתמש) -----
+    if (path === 'menu/audio' && method === 'POST') {
+      const fd = await request.formData().catch(() => null);
+      const file = fd && fd.get('file');
+      const scope = (fd && String(fd.get('scope') || 'main')) || 'main'; // main | all
+      if (!file || typeof file.arrayBuffer !== 'function') return json({ error: 'לא נשלח קובץ קול' }, 400);
+      const buf = Buffer.from(await file.arrayBuffer());
+      if (!buf.length) return json({ error: 'הקובץ ריק' }, 400);
+      if (buf.length > 15 * 1024 * 1024) return json({ error: 'הקובץ גדול מדי (מקסימום 15 מגהבייט)' }, 400);
+      const s = await getSettings().catch(() => ({}));
+      const menuPath = 'ivr2:' + String(s['menu.path'] || '/M1000').replace(/^ivr2:/, '') + '.wav';
+      const mime = file.type || 'audio/wav';
+      const uploadWav = async (token) => {
+        const form = new FormData();
+        form.append('token', token);
+        form.append('path', menuPath);
+        form.append('convertAudio', '1'); // ימות ממירה לבד לפורמט שלה
+        form.append('file', new Blob([buf], { type: mime }), 'menu.wav');
+        const r = await fetch('https://www.call2all.co.il/ym/api/UploadFile', { method: 'POST', body: form, signal: AbortSignal.timeout(45000) })
+          .then((x) => x.json()).catch((e) => ({ responseStatus: 'ERROR', message: String(e.message) }));
+        if (r.responseStatus === 'OK') {
+          // מוחקים את קובץ ה-TTS הישן כדי שהקלטת הקול תגבר
+          await fetch('https://www.call2all.co.il/ym/api/FileAction', {
+            method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ token, action: 'delete', what0: menuPath.replace(/\.wav$/, '.tts') }),
+          }).catch(() => {});
+        }
+        return r;
+      };
+      const mainToken = process.env.YEMOT_TOKEN;
+      const out = { main: null, systems: null };
+      if (!mainToken) return json({ error: 'אין טוקן ראשי מוגדר' }, 500);
+      const r = await uploadWav(mainToken);
+      out.main = r.responseStatus === 'OK' ? 'ok' : (r.message || 'כשל');
+      if (scope === 'all' && dbOn) {
+        const rows = await sql`select did, password from systems where status = 'active' and coalesce(kind,'full') = 'full'`.catch(() => []);
+        let ok = 0, fail = 0;
+        for (const row of rows) {
+          const rr = await uploadWav(`${row.did}:${row.password}`).catch(() => ({ responseStatus: 'ERROR' }));
+          if (rr.responseStatus === 'OK') ok++; else fail++;
+        }
+        out.systems = { ok, fail, total: rows.length };
+      }
+      // מסמנים שיש הקלטה מותאמת
+      await setSettings({ 'menu.customAudio': true }).catch(() => {});
+      return json({ ok: out.main === 'ok', ...out });
+    }
+
     // ----- תפריט ראשי (יצירת קובץ קול) -----
     // יצירה מחדש של כל ההודעות בקול הנוכחי: step=cache (בסבבים, עד left=0), אחר כך step=menus
     if (path === 'voice/regen' && method === 'POST') {

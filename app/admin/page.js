@@ -358,11 +358,13 @@ function useApi() {
     const [pp, qs] = path.split('?');
     const viewer = isViewer();
     if (viewer && (opts.method || 'GET') !== 'GET') throw new Error('מצב צפייה בלבד - אי אפשר לשנות כלום');
-      const r = await fetch(`/api/admin?p=${encodeURIComponent(pp)}${qs ? '&' + qs : ''}`, {
+    const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+    const authHeaders = viewer ? { 'x-view-key': sessionStorage.getItem(VKEY) || '' } : { 'x-admin-key': keyRef.current };
+    const r = await fetch(`/api/admin?p=${encodeURIComponent(pp)}${qs ? '&' + qs : ''}`, {
       method: opts.method || 'GET',
-      headers: viewer ? { 'x-view-key': sessionStorage.getItem(VKEY) || '', 'content-type': 'application/json' }
-        : { 'x-admin-key': keyRef.current, 'content-type': 'application/json' },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      // ל-FormData לא קובעים content-type - הדפדפן מוסיף boundary בעצמו
+      headers: isForm ? authHeaders : { ...authHeaders, 'content-type': 'application/json' },
+      body: isForm ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined,
     });
     if (opts.raw && r.ok) return r.blob();
     const data = await r.json().catch(() => ({}));
@@ -2518,7 +2520,24 @@ function MenuTab({ api, notify }) {
   const [main, setMain] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
+  const [file, setFile] = useState(null);
+  const [upScope, setUpScope] = useState('main');
+  const [upBusy, setUpBusy] = useState(false);
+  const [upStatus, setUpStatus] = useState(null);
   useEffect(() => { if (d) setMain(d.main || ''); }, [d]);
+  const uploadAudio = async () => {
+    if (!file) { notify('בחרו קודם קובץ קול', 'err'); return; }
+    if (upScope === 'all' && !confirm('להעלות את הקובץ לקו הראשי ולכל המערכות המחוברות? זה יחליף את הודעת התפריט בכולן.')) return;
+    setUpBusy(true); setUpStatus(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('scope', upScope);
+      const r = await api('menu/audio', { method: 'POST', body: fd });
+      setUpStatus(r); notify('קובץ הקול הועלה');
+    } catch (e) { notify(e.message, 'err'); }
+    finally { setUpBusy(false); }
+  };
   const dirty = !!(d && main.trim() !== (d.main || '').trim());
   const copy = async (t) => {
     try { await navigator.clipboard.writeText(t); notify('הטקסט הועתק'); }
@@ -2568,6 +2587,26 @@ function MenuTab({ api, notify }) {
           <div style={{ marginTop: 16 }}>
             <div className="swrow"><div className="tx"><b>קו ראשי</b><span>{status.main?.error ? '❌ ' + status.main.error : status.main ? '✅ הועלה בהצלחה' : '—'}</span></div></div>
             {sysOk !== null && <div className="fhint" style={{ marginTop: 10 }}>מערכות משתמשים: {sysOk} הצליחו{sysBad ? `, ${sysBad} נכשלו` : ''}.</div>}
+          </div>
+        )}
+      </div>
+
+      <div className="card glass" style={{ marginTop: 16 }}>
+        <H icon="⬆️" t="העלאת הקלטה משלכם" p="מעלים קובץ קול מוקלט כהודעת התפריט (ימות ממירה את הפורמט לבד)" />
+        <div className="fhint" style={{ margin: '0 0 14px' }}>הקליטו את הודעת התפריט (אפשר לפי הטקסט שלמעלה) ושמרו כקובץ (WAV או MP3), ואז העלו אותו כאן. זה יחליף את ההקלטה הנוכחית.</div>
+        <input type="file" accept="audio/*,.wav,.mp3,.m4a" onChange={(e) => { setFile(e.target.files?.[0] || null); setUpStatus(null); }}
+          style={{ display: 'block', marginBottom: 14, fontSize: 14, color: 'var(--muted)' }} />
+        <div className="fsec">להעלות ל:</div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
+          {[['main', 'הקו הראשי בלבד'], ['all', 'הקו הראשי + כל המערכות']].map(([k, l]) => (
+            <button key={k} className={`btn ${upScope === k ? '' : 'ghost'} sm`} onClick={() => setUpScope(k)}>{l}</button>
+          ))}
+        </div>
+        <button className="btn" onClick={uploadAudio} disabled={upBusy || !file}>{upBusy ? <><span className="spin" /> מעלה…</> : 'העלאת הקובץ'}</button>
+        {upStatus && (
+          <div style={{ marginTop: 16 }}>
+            <div className="swrow"><div className="tx"><b>קו ראשי</b><span>{upStatus.main === 'ok' ? '✅ הועלה בהצלחה' : '❌ ' + (upStatus.main || 'כשל')}</span></div></div>
+            {upStatus.systems && <div className="fhint" style={{ marginTop: 10 }}>מערכות: {upStatus.systems.ok} הצליחו{upStatus.systems.fail ? `, ${upStatus.systems.fail} נכשלו` : ''} (מתוך {upStatus.systems.total}).</div>}
           </div>
         )}
       </div>
