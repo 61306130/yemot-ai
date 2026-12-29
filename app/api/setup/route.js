@@ -30,7 +30,7 @@ async function handle(request) {
   const next = `q${n + 1}`;
   const S = (t) => say(t, { cache: true });
   const D = (t, tag) => say(t, { name: `setup-${callId}-${tag}` });
-  const ask1 = async (text, sec = 15) => reply(tapRead([await S(text)], next, sec));
+  const ask1 = async (text, sec = 15) => { const a = await S(text); const r = tapRead([a], next, sec); logError('setup-dbg', `ask1 · audioEmpty=${!a} · audio=${JSON.stringify(String(a || '').slice(0, 30))} · resp=${JSON.stringify(String(r).slice(0, 80))}`); return reply(r); };
   const askDigits = async (text, min, max, dyn) => reply(digitsRead([dyn ? await D(text, dyn) : await S(text)], next, { min, max, secWait: 20 }));
   const bye = async (text) => reply(`id_list_message=${await S(text)}&go_to_folder=hangup`);
   const ownerName = async () => (hasDb && phone ? (await sql`select name from callers where phone = ${phone}`.catch(() => []))[0]?.name || null : null);
