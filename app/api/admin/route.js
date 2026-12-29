@@ -251,6 +251,24 @@ async function handle(request, ctx, internal = false) {
       await deleteSystem(String((await body(request)).did));
       return json({ ok: true });
     }
+    // הסרת מערכת (שחזור לבעלים / מחיקה) - מחזיר סיסמה מקורית, מוחק שלוחות בוטי ו-Worker, ושומר בארכיון
+    if (path === 'systems/offboard' && method === 'POST') {
+      const { archiveSystem } = await import('../../../lib/systems.js');
+      const b = await body(request);
+      const kind = b.kind === 'restored' ? 'restored' : 'removed';
+      return json({ report: await archiveSystem(String(b.did), kind) });
+    }
+    // עדכון הסיסמה השמורה של מערכת (סנכרון עם ימות)
+    if (path === 'systems/password' && method === 'POST') {
+      const { updateSystemPassword } = await import('../../../lib/systems.js');
+      const b = await body(request);
+      return json(await updateSystemPassword(String(b.did), String(b.password || '')));
+    }
+    // ארכיון המערכות שהוסרו
+    if (path === 'systems/deleted' && method === 'GET') {
+      const { listDeletedSystems } = await import('../../../lib/systems.js');
+      return json({ systems: await listDeletedSystems() });
+    }
     if (path === 'users' && method === 'GET') {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');

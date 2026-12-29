@@ -1458,12 +1458,24 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
           <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`להחליף את הסיסמה של מערכת ${x.did} לסיסמה אקראית חדשה? הסיסמה הישנה תישמר בפרופיל.`) && run('rotpw', async () => {
             const r = await api('systems/rotate-password', { method: 'POST', body: { did: x.did } }); notify('הסיסמה הוחלפה. החדשה: ' + r.newPw); reload();
           })}>{busy === 'rotpw' + x.did ? <span className="spin" /> : '🔑 החלפת סיסמה'}</button>
+          <button className="btn ghost sm" disabled={!!busy} onClick={() => { const pw = (prompt(`עדכון סיסמה למערכת ${x.did} (לסנכרון מול ימות). הזן את הסיסמה הנכונה:`) || '').trim(); if (pw) run('setpw', async () => { await api('systems/password', { method: 'POST', body: { did: x.did, password: pw } }); notify('הסיסמה עודכנה וסונכרנה'); reload(); }); }}>{busy === 'setpw' + x.did ? <span className="spin" /> : '🔧 עדכון סיסמה'}</button>
         </>)}
         <button className="btn ghost sm" onClick={() => act('systems/status', { did: x.did, status: x.status === 'active' ? 'disabled' : 'active' }, x.status === 'active' ? 'המערכת הושבתה' : 'המערכת הופעלה')}>
           {x.status === 'active' ? '⏸ השבתה' : '▶ הפעלה'}
         </button>
         <span style={{ flex: 1 }} />
-        <button className="btn danger sm" onClick={() => confirm(`למחוק את המערכת ${x.did} מהרשימה? השלוחות שלה יפסיקו לעבוד.`) && act('systems/delete', { did: x.did }, 'המערכת נמחקה')}>מחיקה</button>
+        {x.kind === 'embed' ? (
+          <button className="btn danger sm" disabled={!!busy} onClick={() => confirm(`להסיר את המערכת ${x.did} מהרשימה ולשמור בארכיון?`) && run('offboard', async () => {
+            const r = await api('systems/offboard', { method: 'POST', body: { did: x.did, kind: 'removed' } }); notify('נשמר בארכיון'); reload();
+          })}>{busy === 'offboard' + x.did ? <span className="spin" /> : 'הסרה וארכוב'}</button>
+        ) : (<>
+          <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לשחזר את מערכת ${x.did} ולהחזיר לבעלים?\n\nיוחזרו: הסיסמה המקורית לבעלים, יימחקו כל השלוחות שבוטי יצר (קו נקי), יימחק ה-Worker, והמערכת תישמר בארכיון.\n\nפעולה זו אינה הפיכה.`) && run('restore', async () => {
+            const r = await api('systems/offboard', { method: 'POST', body: { did: x.did, kind: 'restored' } }); notify(`שוחזר. שלוחות שנמחקו: ${r.report?.extensions ?? '?'} · סיסמה: ${r.report?.password || '?'}`); reload();
+          })}>{busy === 'restore' + x.did ? <span className="spin" /> : '↩ שחזור לבעלים'}</button>
+          <button className="btn danger sm" disabled={!!busy} onClick={() => confirm(`למחוק ולארכב את מערכת ${x.did}?\n\nבוטי יפסיק להתחבר: תוחזר הסיסמה המקורית, יימחקו השלוחות שבוטי יצר, יימחק ה-Worker, וכל הפרטים יישמרו בארכיון "מערכות שנמחקו".\n\nפעולה זו אינה הפיכה.`) && run('offboard', async () => {
+            const r = await api('systems/offboard', { method: 'POST', body: { did: x.did, kind: 'removed' } }); notify(`נמחק ונשמר בארכיון. שלוחות: ${r.report?.extensions ?? '?'} · Worker: ${r.report?.worker || '?'}`); reload();
+          })}>{busy === 'offboard' + x.did ? <span className="spin" /> : 'מחיקה וארכוב'}</button>
+        </>)}
       </div>
     </div>
   );
@@ -1482,6 +1494,8 @@ function Systems({ api, notify }) {
   const [filter, setFilter] = useState('all');
   const [busy, setBusy] = useState('');
   const [sort, setSort] = useState('recent');
+  const [arch, setArch] = useState(null);
+  const loadArch = () => { setArch(null); api('systems/deleted').then((r) => setArch(r.systems || [])).catch(() => setArch([])); };
   const act = async (path, body, msg) => {
     try { await api(path, { method: 'POST', body }); notify(msg); reload(); } catch (e) { notify(e.message, 'err'); }
   };
@@ -1569,11 +1583,24 @@ function Systems({ api, notify }) {
               <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={sort} onChange={(e) => setSort(e.target.value)}>
                 {Object.entries(SYS_SORTS).map(([k, [l]]) => <option key={k} value={k}>מיון: {l}</option>)}
               </select>
-              <div className="vt-chips" style={{ margin: 0 }}>{[['all', `הכול · ${all.length}`], ['ours', `שלנו · ${all.filter((x) => x.kind !== 'embed').length}`], ['embed', `של אנשים · ${all.filter((x) => x.kind === 'embed').length}`], ['problems', `עם תקלה · ${all.filter(problem).length}`], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['partial', 'שירות כבוי'], ['off', 'מושבתות']].map(([k, l]) => (
-                <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
+              <div className="vt-chips" style={{ margin: 0 }}>{[['all', `הכול · ${all.length}`], ['ours', `שלנו · ${all.filter((x) => x.kind !== 'embed').length}`], ['embed', `של אנשים · ${all.filter((x) => x.kind === 'embed').length}`], ['problems', `עם תקלה · ${all.filter(problem).length}`], ['active', 'פעילות'], ['idle', 'לא פעילות'], ['partial', 'שירות כבוי'], ['off', 'מושבתות'], ['deleted', '🗄 בארכיון']].map(([k, l]) => (
+                <button key={k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); if (k === 'deleted' && arch === null) loadArch(); }}>{l}</button>
               ))}</div>
             </div>
-            {!list.length ? <Empty icon="🏗️" text={all.length ? 'אין מערכות שמתאימות לסינון' : 'עוד לא הוקמו מערכות'} /> : (
+            {filter === 'deleted' ? (
+              arch === null ? <Loading /> : !arch.length ? <Empty icon="🗄" text="אין מערכות בארכיון" /> : (
+                <div className="rows">
+                  {arch.map((x) => (
+                    <div key={x.did} className="row" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 4 }}>
+                      <div className="nm">{x.did} · {x.owner_name || 'ללא שם'}{' '}
+                        <span className="tag" style={{ color: x.deleted_kind === 'restored' ? 'var(--ok)' : 'var(--muted)', borderColor: x.deleted_kind === 'restored' ? 'var(--ok)' : 'var(--muted)' }}>{x.deleted_kind === 'restored' ? 'שוחזר לבעלים' : 'נמחק'}</span></div>
+                      <div className="mt">{x.owner_phone ? fmtPhone(x.owner_phone) : 'מספר חסוי'} · {x.calls || 0} שיחות · הוקמה {x.created_at ? timeAgo(x.created_at) : '—'} · הוסרה {x.deleted_at ? timeAgo(x.deleted_at) : '—'}{x.orig_password ? ` · סיסמה מקורית: ${x.orig_password}` : ''}</div>
+                      {x.note && <div className="mt" style={{ color: 'var(--a2)' }}>📝 {x.note.slice(0, 90)}</div>}
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : !list.length ? <Empty icon="🏗️" text={all.length ? 'אין מערכות שמתאימות לסינון' : 'עוד לא הוקמו מערכות'} /> : (
               <div className="rows">
                 {list.map((x) => {
                   const [hl, hc] = HEALTH[x.health || 'unknown'] || HEALTH.unknown;
