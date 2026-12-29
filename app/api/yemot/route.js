@@ -103,16 +103,13 @@ async function consentGate(p, callId, phone) {
   const input = n ? String(p[`cs${n}`]) : null;
   const next = `cs${n + 1}`;
   const V = (t) => say(t, { cache: true });
-  const csDump = Object.keys(p).filter((k) => /^cs/.test(k)).map((k) => `${k}=${p[k]}`).join(',') || '-';
   if (n === 0) {
     const need = await needsConsent(phone);
-    logError('consent-dbg', `כניסה · phone=${phone} · needsConsent=${need} · cs=${csDump}`);
     if (!need) return null; // כבר אישר את הגרסה הנוכחית - אין צורך שוב
     const has = await sql`select name from callers where phone = ${phone}`.then((r) => !!r[0]?.name).catch(() => false);
     const intro = has ? CONSENT_INTRO_UPDATE : CONSENT_INTRO_NEW;
     return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
   }
-  logError('consent-dbg', `הקשה · phone=${phone} · n=${n} · input=${JSON.stringify(input)} · cs=${csDump}`);
   if (input === '2') {
     // אושר ונשמר. משמיעים הודעת אישור, ואז מחזירים לקו - needsConsent כבר false, אז ממשיכים רגיל.
     await recordConsent(phone, TERMS_VERSION).catch(() => {});
