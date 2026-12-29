@@ -199,7 +199,7 @@ async function handle(request, ctx, internal = false) {
     }
     if (path === 'systems/refresh-all' && method === 'POST') {
       const baseUrl = process.env.PUBLIC_BASE_URL || new URL(request.url).origin;
-      return json({ results: await refreshAllSystems({ baseUrl, speakMenu: speakToPath, limit: 30 }) });
+      return json(await refreshAllSystems({ baseUrl, speakMenu: speakToPath, limit: 30 }));
     }
     if (path === 'systems/renew' && method === 'POST') {
       const { did } = await body(request);
