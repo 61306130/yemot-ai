@@ -269,6 +269,12 @@ async function handle(request, ctx, internal = false) {
       const { listDeletedSystems } = await import('../../../lib/systems.js');
       return json({ systems: await listDeletedSystems() });
     }
+    // סיווג מחדש של מערכת (embed / full)
+    if (path === 'systems/kind' && method === 'POST') {
+      const { setSystemKind } = await import('../../../lib/systems.js');
+      const b = await body(request);
+      return json(await setSystemKind(String(b.did), String(b.kind)));
+    }
     if (path === 'users' && method === 'GET') {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');

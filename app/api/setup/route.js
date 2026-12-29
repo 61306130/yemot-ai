@@ -18,8 +18,9 @@ const MOD_NAME = { yemot: 'בוטי העוזר החכם', news: 'מהדורת ה
 
 async function handle(request) {
   const p = await readParams(request);
+  logError('setup-dbg', `הגעה · phone=${p.ApiPhone || '-'} · did=${p.ApiDID || '-'} · k=${p.k || '-'} · h=${p.h || '-'} · ext=${p.ApiExtension || '-'}`);
   if (p.hangup === 'yes') { (await import('../../../lib/entries.js')).liveEnd(p); return reply(''); }
-  (await import('../../../lib/entries.js')).touchLive(p, {}, 'setup');
+  try { (await import('../../../lib/entries.js')).touchLive(p, {}, 'setup'); } catch (e) { logError('setup-dbg', 'touchLive: ' + String(e?.message || e).slice(0, 100)); }
   const callId = p.ApiCallId || 'x';
   const phone = /^\d{5,}$/.test(p.ApiPhone || '') ? p.ApiPhone : '';
   const key = `setup-${callId}`;
