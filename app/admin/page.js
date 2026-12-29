@@ -1446,9 +1446,10 @@ function SystemDetail({ x, api, notify, reload, busy, setBusy, check, act, dayLa
       </div>
       <div style={{ ...box, gridColumn: '1 / -1', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <button className="btn ghost sm" onClick={() => check(x.did)} disabled={!!busy}>{busy === x.did ? <span className="spin" /> : '🩺 בדיקת תקינות'}</button>
-        {x.kind === 'embed' ? (
-          <span className="mt" style={{ fontSize: 12.5 }}>🔒 מערכת של משתמש — קריאה בלבד. לא משנים את התפריט, השלוחות או הסיסמה שלו. אפשר לכבות/להפעיל את המודול המוטמע, ולבדוק תקינות.</span>
-        ) : (<>
+        {x.kind === 'embed' ? (<>
+          <span className="mt" style={{ fontSize: 12.5 }}>🔒 מערכת של משתמש — לא נוגעים בתפריט ובשלוחות שלו. אפשר לכבות/להפעיל את המודול, לבדוק תקינות, ולעדכן את הסיסמה השמורה אם הבעלים שינה אותה.</span>
+          <button className="btn ghost sm" disabled={!!busy} onClick={() => { const pw = (prompt(`עדכון הסיסמה השמורה למערכת ${x.did} (אם הבעלים שינה אותה). הזן את הסיסמה החדשה:`) || '').trim(); if (pw) run('setpw', async () => { await api('systems/password', { method: 'POST', body: { did: x.did, password: pw } }); notify('הסיסמה עודכנה וסונכרנה'); reload(); }); }}>{busy === 'setpw' + x.did ? <span className="spin" /> : '🔧 עדכון סיסמה'}</button>
+        </>) : (<>
           <button className="btn ghost sm" disabled={!!busy} onClick={() => confirm(`לכתוב מחדש את התפריט, הודעת התפריט והשלוחות במערכת ${x.did}?`) && run('refresh', async () => {
             const r = await api('systems/refresh', { method: 'POST', body: { did: x.did } }); notify(r.warning ? 'עודכן, עם אזהרה: ' + r.warning : 'התפריט והשלוחות עודכנו'); reload();
           })}>{busy === 'refresh' + x.did ? <span className="spin" /> : '🔄 עדכון תפריט ושלוחות'}</button>
