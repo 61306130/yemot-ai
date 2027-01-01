@@ -1,6 +1,6 @@
 // API ציבורי לחיבור מערכת לבוטי דרך האתר (chetphone.site).
 // המשתמש מזין את מספר המערכת והסיסמה שלו בימות, ובוחר: הקמה מלאה, או שילוב מודול בשלוחה.
-import { checkLogin, provisionSystem, embedModule, SERVICES } from '../../../lib/systems.js';
+import { checkLogin, provisionSystem, embedModule, SERVICES, CONNECT_DOMAIN } from '../../../lib/systems.js';
 import { speakToPath } from '../../../lib/voice.js';
 import { logError } from '../../../lib/store.js';
 
@@ -31,11 +31,11 @@ export async function POST(request) {
       const slot = String(b.slot || '').replace(/\D/g, '');
       if (!SERVICES.find((s) => s.route === route)) return json({ ok: false, error: 'נא לבחור שירות לשילוב.' }, 400);
       if (!/^\d{1,2}$/.test(slot)) return json({ ok: false, error: 'נא להזין מספר שלוחה (למשל 6).' }, 400);
-      await embedModule({ did, password, route, slot, ownerPhone, ownerName, baseUrl });
+      await embedModule({ did, password, route, slot, ownerPhone, ownerName, baseUrl, preferDomain: CONNECT_DOMAIN });
       return json({ ok: true, mode, did, message: `${MODULES[route] || route} שולב בשלוחה ${slot} במערכת שלכם.` });
     }
 
-    await provisionSystem({ did, password, ownerPhone, ownerName, baseUrl, speakMenu: speakToPath });
+    await provisionSystem({ did, password, ownerPhone, ownerName, baseUrl, speakMenu: speakToPath, preferDomain: CONNECT_DOMAIN });
     return json({ ok: true, mode, did, message: `המערכת ${did} חוברה לבוטי בהצלחה! התקשרו אליה ותשמעו את התפריט החדש.` });
   } catch (e) {
     logError('connect', e);
