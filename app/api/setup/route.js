@@ -2,7 +2,7 @@
 // להגדרה בימות: type=api , api_link=https://<הדומיין>/api/setup
 import { reply, readParams, digitsRead, tapRead } from '../../../lib/yemot.js';
 import { say, speakToPath } from '../../../lib/voice.js';
-import { checkLogin, provisionSystem, embedModule, SERVICES } from '../../../lib/systems.js';
+import { checkLogin, provisionSystem, embedModule, SERVICES, enterSystem } from '../../../lib/systems.js';
 import { loadState, saveState, logError } from '../../../lib/store.js';
 import { hasDb, sql } from '../../../lib/db.js';
 
@@ -18,7 +18,14 @@ const MOD_NAME = { yemot: 'בוטי העוזר החכם', news: 'מהדורת ה
 
 async function handle(request) {
   const p = await readParams(request);
-  logError('setup-dbg', `הגעה · phone=${p.ApiPhone || '-'} · did=${p.ApiDID || '-'} · k=${p.k || '-'} · h=${p.h || '-'} · ext=${p.ApiExtension || '-'}`);
+  // הקול של setup חייב לעלות למערכת שממנה המתקשר חייג (לפי ה-DID), אחרת ימות לא מוצא את הקובץ ב-ivr2 שלה → שגיאה.
+  // (setup לא מקבל k/h כי הוא עובד לפי הטלפון, אז מזהים את המערכת הנוכחית דרך ה-DID.)
+  try {
+    if (p.ApiDID && hasDb) {
+      const [sys] = await sql`select did, password, key from systems where did = ${p.ApiDID} and status = 'active'`;
+      if (sys) enterSystem({ token: `${sys.did}:${sys.password}`, key: sys.key, did: sys.did });
+    }
+  } catch (e) { logError('setup-dbg', 'enterSystem: ' + String(e?.message || e).slice(0, 100)); }
   if (p.hangup === 'yes') { (await import('../../../lib/entries.js')).liveEnd(p); return reply(''); }
   try { (await import('../../../lib/entries.js')).touchLive(p, {}, 'setup'); } catch (e) { logError('setup-dbg', 'touchLive: ' + String(e?.message || e).slice(0, 100)); }
   const callId = p.ApiCallId || 'x';
@@ -30,7 +37,7 @@ async function handle(request) {
   const next = `q${n + 1}`;
   const S = (t) => say(t, { cache: true });
   const D = (t, tag) => say(t, { name: `setup-${callId}-${tag}` });
-  const ask1 = async (text, sec = 15) => { const a = await S(text); const r = tapRead([a], next, sec); logError('setup-dbg', `ask1 · audioEmpty=${!a} · audio=${JSON.stringify(String(a || '').slice(0, 30))} · resp=${JSON.stringify(String(r).slice(0, 80))}`); return reply(r); };
+  const ask1 = async (text, sec = 15) => reply(tapRead([await S(text)], next, sec));
   const askDigits = async (text, min, max, dyn) => reply(digitsRead([dyn ? await D(text, dyn) : await S(text)], next, { min, max, secWait: 20 }));
   const bye = async (text) => reply(`id_list_message=${await S(text)}&go_to_folder=hangup`);
   const ownerName = async () => (hasDb && phone ? (await sql`select name from callers where phone = ${phone}`.catch(() => []))[0]?.name || null : null);
