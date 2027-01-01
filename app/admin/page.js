@@ -778,6 +778,8 @@ function TzTab({ api, notify, go }) {
 function openUserPage(go, phone) {
   try { sessionStorage.setItem('bot_q', phone); sessionStorage.setItem('bot_open', phone); } catch {}
   go('bot');
+  // אם כבר בטאב בוט (למשל מלשונית גיל ומגדר) - מאותת לעבור לתת-לשונית "משתמשים"
+  try { setTimeout(() => window.dispatchEvent(new CustomEvent('open-bot-user')), 0); } catch {}
 }
 
 function Dash({ onLogout, readOnly = false, viewerName = '' }) {
@@ -1997,6 +1999,13 @@ const AGE_RANGES = { 'עד 12': ['0', '12'], '13-17': ['13', '17'], '18-25': ['1
 /* ============================ בוט AI: משתמשים + הגדרות ============================ */
 function BotTab(props) {
   const [sub, setSub] = useState('users');
+  // מעבר לעמוד משתמש מלשונית אחרת (צינתוקים / גיל ומגדר / חיפושים): עוברים לתת-לשונית "משתמשים"
+  useEffect(() => {
+    const f = () => setSub('users');
+    window.addEventListener('open-bot-user', f);
+    try { if (sessionStorage.getItem('bot_open')) setSub('users'); } catch {}
+    return () => window.removeEventListener('open-bot-user', f);
+  }, []);
   return (
     <>
       <div className="vt-tabs">{[['users', 'משתמשים'], ['stats', '📊 גיל ומגדר'], ['inbox', '📨 הודעות להנהלה'], ['reminders', '⏰ תזכורות'], ['blocked', '🚫 הודעות חסומות'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
