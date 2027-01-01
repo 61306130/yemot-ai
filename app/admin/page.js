@@ -1789,6 +1789,12 @@ function Systems({ api, notify }) {
             try { const r = await api('systems/refresh-all', { method: 'POST', body: {} }); const bad = (r.results || []).filter((x) => !x.ok).length; notify(`כתובות (HOSTS): ${r.hosts || '?'} · עודכנו ${(r.results || []).length - bad} מערכות${bad ? `, ${bad} נכשלו` : ''}`, bad || /נכשל/.test(r.hosts || '') ? 'err' : 'ok'); reload(); } catch (e) { notify(e.message, 'err'); }
             setBusy('');
           }} disabled={!!busy}>{busy === 'refresh' ? <span className="spin" /> : 'עדכון כל המערכות'}</button>
+          <button className="btn ghost sm" onClick={async () => {
+            if (!confirm('ליצור שלוחת העברה אוטומטית (99) בקו הראשי ובכל המערכות? בהקשה על "פתיחת מערכת חדשה" המתקשר יועבר אוטומטית. לא נוגע בשום הקלטה או שלוחה אחרת.')) return;
+            setBusy('routing');
+            try { const r = await api('systems/routing', { method: 'POST', body: {} }); notify(`שלוחת העברה: קו ראשי ${r.main ? '✓' : '✗'} · ${r.systems} מערכות${r.failed ? `, ${r.failed} נכשלו` : ''}`, r.failed ? 'err' : 'ok'); } catch (e) { notify(e.message, 'err'); }
+            setBusy('');
+          }} disabled={!!busy}>{busy === 'routing' ? <span className="spin" /> : 'שלוחת העברה (99)'}</button>
           <button className="btn ghost sm" onClick={() => check()} disabled={!!busy}>{busy === 'all' ? <span className="spin" /> : 'בדיקת כל המערכות'}</button>
           <button className="btn ghost sm" onClick={reload}>רענון</button>
         </div>} />

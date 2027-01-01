@@ -278,6 +278,11 @@ async function handle(request, ctx, internal = false) {
       const { listDeletedSystems } = await import('../../../lib/systems.js');
       return json({ systems: await listDeletedSystems() });
     }
+    // הגדרת שלוחת העברה אוטומטית (99) בקו הראשי ובכל המערכות - לפתיחת מערכת חדשה
+    if (path === 'systems/routing' && method === 'POST') {
+      const { setupRoutingEverywhere } = await import('../../../lib/systems.js');
+      return json(await setupRoutingEverywhere());
+    }
     // סיווג מחדש של מערכת (embed / full)
     if (path === 'systems/kind' && method === 'POST') {
       const { setSystemKind } = await import('../../../lib/systems.js');

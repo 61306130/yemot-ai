@@ -9,9 +9,9 @@ import { hasDb, sql } from '../../../lib/db.js';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-// מי שאין לו מערכת: אם הוגדרה שלוחת העברה אמיתית בימות (SETUP_ROUTING_FOLDER, type=routing_yemot)
-// מעבירים אליה. אחרת - משמיעים הנחיה קולית (בלי go_to_folder לשלוחה שלא קיימת, שגרם ל"אינה ניתנת להפעלה").
-const NEW_SYSTEM_FOLDER = process.env.SETUP_ROUTING_FOLDER || '';
+// מי שאין לו מערכת עובר לשלוחה 99 - שלוחת העברה אוטומטית לפתיחת מערכת חדשה (routing_yemot),
+// שנוצרת בכל המערכות ובקו הראשי. אם אין עדיין שלוחה כזו - נשמיע הנחיה במקום (לא נקרוס).
+const NEW_SYSTEM_FOLDER = process.env.SETUP_ROUTING_FOLDER || '/99';
 const spell = (d) => String(d).split('').join(' ');
 // המודולים להטמעה, לפי הקשה
 const MODULES = { 1: 'yemot', 2: 'news', 3: 'transit', 4: 'search', 5: 'translate' };
