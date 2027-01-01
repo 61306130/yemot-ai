@@ -2110,14 +2110,18 @@ const NOTICE_KINDS = {
 function Notices({ api, notify }) {
   const [d, reload, err] = useLoad(() => api('notices'), [api]);
   const [sysL] = useLoad(() => api('systems'), [api]);
-  const [f, setF] = useState({ kind: 'say', who: 'all', phone: '', text: '', code: '', once: true, hours: '', label: '' });
+  const [f, setF] = useState({ kind: 'say', who: 'all', phone: '', text: '', code: '', once: true, hours: '', label: '', times: 'once', audience: 'all' });
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState('active');
   const up = (k, v) => setF((o) => ({ ...o, [k]: v }));
   const add = async () => {
     setBusy(true);
     try {
-      await api('notices', { method: 'POST', body: { kind: f.kind, target: f.who === 'all' ? '*' : f.who === 'sys' ? 'sys:' + (f.sys || 'main') : f.phone, text: f.text, code: f.code, once: f.once, hours: f.hours || null, label: f.label } });
+      // "כמה פעמים" (רק ב-say): פעם אחת / N פעמים / תמיד
+      const times = f.times || 'once';
+      const sayOnce = f.kind === 'say' ? times === 'once' : f.once;
+      const maxPlays = f.kind === 'say' && /^\d+$/.test(times) ? Number(times) : null;
+      await api('notices', { method: 'POST', body: { kind: f.kind, target: f.who === 'all' ? '*' : f.who === 'sys' ? 'sys:' + (f.sys || 'main') : f.phone, text: f.text, code: f.code, once: sayOnce, maxPlays, audience: f.kind === 'say' ? f.audience : 'all', hours: f.hours || null, label: f.label } });
       notify('נשמר — יופעל בשיחה הבאה'); setF((o) => ({ ...o, text: '', code: '', label: '' })); reload();
     } catch (e) { notify(e.message, 'err'); }
     setBusy(false);
@@ -2156,10 +2160,28 @@ function Notices({ api, notify }) {
           {f.kind === 'code' && <input className="inp" style={{ marginBottom: 10, direction: 'ltr', textAlign: 'right', letterSpacing: 4, fontWeight: 700 }} value={f.code} onChange={(e) => up('code', e.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="הקוד (2–8 ספרות)" inputMode="numeric" />}
           <textarea className="inp" rows={3} style={{ marginBottom: 10, resize: 'vertical' }} value={f.text} onChange={(e) => up('text', e.target.value)} placeholder={K.ph} />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-            {f.kind !== 'prompt' && (
+            {/* say: כמה פעמים לכל מתקשר */}
+            {f.kind === 'say' && (
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>כמה פעמים
+                <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={f.times} onChange={(e) => up('times', e.target.value)}>
+                  <option value="once">פעם אחת לכל מתקשר</option>
+                  <option value="3">3 פעמים לכל מתקשר</option>
+                  <option value="5">5 פעמים לכל מתקשר</option>
+                  <option value="always">בכל שיחה (תמיד)</option>
+                </select>
+              </label>)}
+            {/* say: למי */}
+            {f.kind === 'say' && (
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>למי
+                <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={f.audience} onChange={(e) => up('audience', e.target.value)}>
+                  <option value="all">כל המתקשרים</option>
+                  <option value="no_personal">רק מי שאין לו מספר אישי</option>
+                </select>
+              </label>)}
+            {f.kind === 'code' && (
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={f.once} onChange={(e) => up('once', e.target.checked)} />
-                {f.kind === 'say' ? 'פעם אחת לכל מתקשר' : 'אחרי קוד נכון — לא לבקש שוב'}
+                אחרי קוד נכון — לא לבקש שוב
               </label>)}
             <select className="inp" style={{ width: 'auto', padding: '7px 10px', fontSize: 13 }} value={f.hours} onChange={(e) => up('hours', e.target.value)}>
               <option value="">בלי תפוגה</option><option value="1">לשעה</option><option value="6">ל-6 שעות</option><option value="24">ליום</option><option value="168">לשבוע</option><option value="720">לחודש</option>
@@ -2172,15 +2194,15 @@ function Notices({ api, notify }) {
           <div className="ch"><div><h3>💡 רעיונות</h3><p>לחיצה ממלאת את הטופס</p></div></div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {[
-              ['say', 'שימו לב, הודעה חשובה! החלו לחסום מערכות, והקו הזה עלול להיחסם בקרוב. כדי להבטיח שתוכלו להמשיך להתקשר לבוטי, פתחו עכשיו מספר אישי משלכם וחברו אליו את בוטי. אל תחכו לרגע האחרון, מי שלא יפתח עלול לאבד את הגישה.', 'sys'],
+              ['say', 'שימו לב, הודעה חשובה מההנהלה. לאחרונה החלו לחסום מערכות טלפון, והקו הזה עלול להיחסם בכל רגע. אנחנו לא רוצים שתישארו בלי בוטי. הדרך הבטוחה להמשיך להתקשר היא לפתוח עכשיו מספר אישי משלכם, ולחבר אליו את בוטי, בחינם לגמרי. אל תחכו לרגע האחרון, כי מי שייחסם בלי מספר אישי יאבד את הגישה.', 'sys', { times: '5', audience: 'no_personal' }],
               ['say', 'שלום מאליהו הנביא זכור לטוב! הוא ביקש למסור לך שהוא מחכה לך בסדר.', 'one'],
               ['say', 'מזל טוב! היום יש לך יום הולדת, ובוטי מאחל לך שנה מלאה בברכה והצלחה!', 'one'],
               ['say', 'הודעה חשובה לכל המאזינים: השבוע הקו יהיה בשיפוצים קלים, ותודה על הסבלנות.', 'all'],
               ['prompt', 'דבר עם המתקשר הזה כמו שמדברים עם רב חשוב, ופנה אליו בתור "כבוד הרב".', 'one'],
               ['prompt', 'בסוף כל תשובה, הזכר בקצרה שמחר יש הדלקת נרות חנוכה בבית הכנסת המרכזי.', 'all'],
               ['code', 'כדי לדבר עם בוטי, הקישו את הקוד שקיבלתם מהמנהל.', 'one'],
-            ].map(([k, t, w], i) => (
-              <div key={i} onClick={() => setF((o) => ({ ...o, kind: k, text: t, who: w }))} style={{ cursor: 'pointer', padding: '10px 12px', borderRadius: 12, background: 'var(--panel2)', fontSize: 13, lineHeight: 1.5 }}>
+            ].map(([k, t, w, extra], i) => (
+              <div key={i} onClick={() => setF((o) => ({ ...o, kind: k, text: t, who: w, ...(extra || {}) }))} style={{ cursor: 'pointer', padding: '10px 12px', borderRadius: 12, background: 'var(--panel2)', fontSize: 13, lineHeight: 1.5 }}>
                 <b>{NOTICE_KINDS[k].ic} {NOTICE_KINDS[k].t}{w === 'one' ? ' · למתקשר' : ' · לכולם'}</b><div className="mt">{t}</div>
               </div>))}
           </div>
