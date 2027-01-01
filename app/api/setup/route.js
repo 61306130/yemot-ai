@@ -53,8 +53,7 @@ async function handle(request) {
       await save({ stage: 'top', tries: 0 });
       return ask1('הגעתם לפתיחת מספר אישי של בוטי. חשוב לדעת: פתיחת מערכת בימות המשיח היא בחינם לגמרי, בלי שום עלות. ' +
         'החיבור נעשה על אחריותכם בלבד, ואין לנו אחריות על המערכת שלכם או על תקלות שייתכנו בה. ' +
-        'אם כבר יש לכם מערכת בימות המשיח, הקישו 1. לפתיחת מערכת חדשה, הקישו 2. ' +
-        'ואם אתם רק רוצים לשלב את בוטי או שירות אחר בקו שכבר יש לכם, הקישו 3.');
+        'אם כבר יש לכם מערכת בימות המשיח, הקישו 1. לפתיחת מערכת חדשה, הקישו 2.');
     }
     if (input === 'None') {
       if ((st.silent = (st.silent || 0) + 1) >= 3) return bye('לא נקלטה בחירה. להתראות!');
@@ -72,26 +71,13 @@ async function handle(request) {
         // אין שלוחת העברה - משמיעים הנחיה ומחזירים לתפריט (בלי לקרוס)
         await save({ stage: 'top', tries: 0 });
         return ask1('כדי לפתוח מערכת חדשה בחינם בימות המשיח, התקשרו למוקד ימות המשיח ופתחו מערכת. רשמו את מספר המערכת והסיסמה. ' +
-          'לאחר שפתחתם, חזרו לכאן: אם יש לכם כבר מערכת, הקישו 1. לשילוב בוטי בקו קיים, הקישו 3.');
+          'לאחר שפתחתם, חזרו לכאן והקישו 1.');
       }
-      if (input === '3') { await save({ stage: 'embed_mod' }); return embedAsk(); }
       if (input === '1') { await save({ stage: 'did', flow: 'full' }); return askDigits('מצוין. הקישו את מספר המערכת שלכם, ובסיום סולמית.', 9, 10); }
-      return ask1('אם יש לכם מערכת, הקישו 1. לפתיחת מערכת חדשה, הקישו 2. לשילוב שירות בקו שלכם, הקישו 3.');
+      return ask1('אם יש לכם מערכת, הקישו 1. לפתיחת מערכת חדשה, הקישו 2.');
     }
 
-    // ---------- הטמעת מודול: בחירת השירות ----------
-    async function embedAsk() {
-      return reply(digitsRead([await S('איזה שירות לשלב אצלכם? לבוטי העוזר החכם, הקישו 1. למהדורת החדשות, הקישו 2. ' +
-        'לבוט התחבורה, הקישו 3. למידע על חנויות ועסקים, הקישו 4. לתרגומון, הקישו 5. אפשר לשלב עוד שירותים בשיחות נוספות.')], next, { min: 1, max: 1, secWait: 15 }));
-    }
-    if (st.stage === 'embed_mod') {
-      const route = MODULES[input];
-      if (!route) return embedAsk();
-      await save({ stage: 'did', flow: 'embed', route });
-      return askDigits(`${MOD_NAME[route]}. הקישו את מספר המערכת שבה לשלב אותו, ובסיום סולמית.`, 9, 10);
-    }
-
-    // ---------- מספר מערכת (לשני המסלולים) ----------
+    // ---------- מספר מערכת ----------
     if (st.stage === 'did') {
       if (!/^0\d{8,9}$/.test(input || '')) {
         if (++st.tries > 3) return bye('לא הצלחנו לקלוט את מספר המערכת. נסו שוב מאוחר יותר. להתראות!');
@@ -116,33 +102,9 @@ async function handle(request) {
         return askDigits('לא הצלחנו להתחבר. נתחיל שוב: הקישו את מספר המערכת, ובסיום סולמית.', 9, 10);
       }
       await save({ pw });
-      if (st.flow === 'embed') {
-        await save({ stage: 'embed_slot' });
-        return askDigits(`התחברנו. באיזו שלוחה לשים את ${MOD_NAME[st.route]}? הקישו מספר שלוחה, למשל 6, ובסיום סולמית. ` +
-          'אם כבר יש שם משהו, הוא יוחלף.', 1, 2);
-      }
       await save({ stage: 'confirm' });
       return ask1('התחברנו למערכת שלכם. אנחנו נבנה בה את התפריט והשירותים של בוטי, וננהל אותה עבורכם. ' +
         'קבצים ושלוחות שלא שייכים לנו יישארו. לאישור, הקישו 1. לביטול, הקישו כוכבית.', 20);
-    }
-
-    // ---------- הטמעה: בחירת שלוחה ----------
-    if (st.stage === 'embed_slot') {
-      if (!/^\d{1,2}$/.test(input || '')) {
-        if (++st.tries > 3) return bye('לא נקלטה שלוחה תקינה. נסו שוב מאוחר יותר. להתראות!');
-        await save({});
-        return askDigits('הקישו מספר שלוחה, למשל 6, ובסיום סולמית.', 1, 2);
-      }
-      await save({ stage: 'embed_ok', slot: input });
-      return reply(tapRead([await D(`לשלב את ${MOD_NAME[st.route]} בשלוחה ${spell(input)}. לאישור, הקישו 1. לתיקון, הקישו 2.`, 's')], next, 15));
-    }
-    if (st.stage === 'embed_ok') {
-      if (input !== '1') { await save({ stage: 'embed_slot' }); return askDigits('הקישו שוב את מספר השלוחה, ובסיום סולמית.', 1, 2); }
-      const baseUrl = process.env.PUBLIC_BASE_URL || new URL(request.url).origin;
-      await embedModule({ did: st.did, password: st.pw, route: st.route, slot: st.slot, ownerPhone: phone, ownerName: await ownerName(), baseUrl });
-      await save({ stage: 'done', pw: null });
-      return bye(`מצוין! ${MOD_NAME[st.route]} משולב עכשיו בשלוחה ${spell(st.slot)} שלכם. ` +
-        'כדי לשלב עוד שירות, התקשרו שוב והקישו כוכבית ואז 3. בהצלחה!');
     }
 
     // ---------- הקמה מלאה ----------
@@ -156,7 +118,7 @@ async function handle(request) {
     }
 
     await save({ stage: 'top', tries: 0 });
-    return ask1('אם יש לכם מערכת, הקישו 1. לפתיחת מערכת חדשה, הקישו 2. לשילוב שירות בקו שלכם, הקישו 3.');
+    return ask1('אם יש לכם מערכת, הקישו 1. לפתיחת מערכת חדשה, הקישו 2.');
   } catch (err) {
     logError('setup', err);
     return bye('סליחה, הייתה תקלה. נסו שוב בעוד כמה דקות.');

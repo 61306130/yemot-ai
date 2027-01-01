@@ -29,7 +29,7 @@ export default function Connect() {
     try {
       const r = await fetch('/api/connect', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ did, password, name, mode, route, slot }),
+        body: JSON.stringify({ did, password, name, mode: 'full' }),
       });
       const d = await r.json();
       setResult(d.ok ? { ok: true, msg: d.message } : { ok: false, msg: d.error || 'שגיאה' });
@@ -99,11 +99,7 @@ export default function Connect() {
           ) : (
             <form onSubmit={submit}>
               <h2 className="fh">חיבור מערכת</h2>
-              <div className="seg">
-                <button type="button" className={mode === 'full' ? 'on' : ''} onClick={() => setMode('full')}>מערכת מלאה</button>
-                <button type="button" className={mode === 'embed' ? 'on' : ''} onClick={() => setMode('embed')}>שילוב בשלוחה</button>
-              </div>
-              <p className="hint">{mode === 'full' ? 'בוטי יהפוך לתפריט הראשי של המערכת, עם כל השירותים.' : 'בוטי ישולב בשלוחה אחת שתבחרו, והשאר נשאר שלכם.'}</p>
+              <p className="hint">בוטי יהפוך לתפריט הראשי של המערכת שלכם, עם כל השירותים. קבצים ושלוחות שלא שייכים לבוטי יישארו.</p>
 
               <label>מספר המערכת בימות
                 <input inputMode="numeric" dir="ltr" placeholder="0733123456" value={did} onChange={(e) => setDid(e.target.value)} required />
@@ -115,22 +111,8 @@ export default function Connect() {
                 <input placeholder="לזיהוי בלבד" value={name} onChange={(e) => setName(e.target.value)} />
               </label>
 
-              {mode === 'embed' && (<>
-                <label>איזה שירות לשלב?</label>
-                <div className="services">
-                  {services.map((s) => (
-                    <button type="button" key={s.route} className={route === s.route ? 'svc on' : 'svc'} onClick={() => setRoute(s.route)}>
-                      <span>{s.emoji}</span>{s.label}
-                    </button>
-                  ))}
-                </div>
-                <label>באיזו שלוחה?
-                  <input inputMode="numeric" dir="ltr" placeholder="למשל 6" value={slot} onChange={(e) => setSlot(e.target.value)} required />
-                </label>
-              </>)}
-
               {result && !result.ok && <div className="err">{result.msg}</div>}
-              <button className="btn wide" disabled={busy}>{busy ? <span className="spin" /> : mode === 'full' ? 'חברו את בוטי' : 'שלבו את השירות'}</button>
+              <button className="btn wide" disabled={busy}>{busy ? <span className="spin" /> : 'חברו את בוטי'}</button>
               <p className="note">החיבור על אחריותכם בלבד. אין לנו אחריות על המערכת שלכם או על תקלות שייתכנו בה. הסיסמה משמשת לחיבור בלבד ואינה נשמרת לשום שימוש אחר.</p>
             </form>
           )}
