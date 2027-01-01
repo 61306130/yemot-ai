@@ -27,7 +27,7 @@ async function doRefresh(force) {
     const skip = holy ? 'shabbat' : isNight() ? 'night' : age < 50 * 60e3 ? 'fresh' : null;
     if (!force && skip) { await runPendingOps().catch(() => []); return; }
     const b = await refreshBulletin();
-    await say(bulletinText(b), { cache: true, voice: 'he-IL-AvriNeural', long: true }).catch(() => {}); // מכינים את מהדורת החדשות מראש
+    await (await import('../../../lib/voice.js')).sayChunks(bulletinText(b), { voice: 'he-IL-AvriNeural' }).catch(() => {}); // מכינים את מהדורת החדשות מראש בקטעים קצרים (אמין)
     await runPendingOps().catch(() => []);
   } catch (e) { console.error('news-refresh bg:', String(e?.message || e).slice(0, 200)); }
 }

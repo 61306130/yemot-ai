@@ -5,7 +5,7 @@ import { getBulletin, anyBulletin, refreshBulletin, bulletinText as makeText, is
 import { holyState } from '../../../lib/shabbat.js';
 import { bg } from '../../../lib/bg.js';
 import { waitUntil } from '@vercel/functions';
-import { say } from '../../../lib/voice.js';
+import { say, sayChunks } from '../../../lib/voice.js';
 import { logError } from '../../../lib/store.js';
 import { trackListen } from '../../../lib/newsstats.js';
 
@@ -348,7 +348,7 @@ async function handle(request) {
     // רענון ברקע + הכנת הקול מראש, כדי שהמאזין הבא יקבל את המהדורה החדשה מיד בלי להמתין להקראה.
     // waitUntil (ולא bg) כדי שהעבודה תסתיים ב-Vercel גם אחרי שהתשובה נשלחה
     if (have.stale && !holy) waitUntil((async () => {
-      try { const b = await refreshBulletin(); await say(makeText(b), { cache: true, voice: NEWS_VOICE, long: true }); await say(MENU, { cache: true, voice: NEWS_VOICE }); }
+      try { const b = await refreshBulletin(); await sayChunks(makeText(b), { voice: NEWS_VOICE }); await say(MENU, { cache: true, voice: NEWS_VOICE }); }
       catch (e) { console.error('חדשות ברקע:', e); }
     })());
   } else {
@@ -371,8 +371,9 @@ async function handle(request) {
   // כניסה לשלוחה, או בקשה לשמיעה חוזרת
   if (choice === '0') return reply(`id_list_message=${await say('חוזרים לתפריט הראשי.', { cache: true, voice: NEWS_VOICE })}&go_to_folder=/`);
   if (!choice) {
-    const [b, m] = await Promise.all([say(bulletinText, { cache: true, voice: NEWS_VOICE, long: true }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
-    return reply(tapRead([b, m], `sel${n + 1}`));
+    // מהדורה בקטעים קצרים (אמין - כל קטע נשמר בנפרד, בלי כשל של הקראה ארוכה אחת)
+    const [bChunks, m] = await Promise.all([sayChunks(bulletinText, { voice: NEWS_VOICE }), say(MENU, { cache: true, voice: NEWS_VOICE })]);
+    return reply(tapRead([...bChunks, m], `sel${n + 1}`));
   }
 
   // לא הקישו כלום - יוצאים לתפריט הראשי
