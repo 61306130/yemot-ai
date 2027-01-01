@@ -300,6 +300,12 @@ async function handle(request, ctx, internal = false) {
       const { sendManual } = await import('../../../lib/reminders.js');
       return json(await sendManual(String((await body(request)).phone || '')));
     }
+    // הפעלת צינתוק למספרים רבים (רשימה, או 'all' לכל הרשומים)
+    if (path === 'tz/send-bulk' && method === 'POST') {
+      const { sendManualMany } = await import('../../../lib/reminders.js');
+      const b = await body(request);
+      return json(await sendManualMany(b.all ? 'all' : (b.phones || [])));
+    }
     if (path === 'users' && method === 'GET') {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');
@@ -713,6 +719,12 @@ async function handle(request, ctx, internal = false) {
       const { newsStats } = await import('../../../lib/newsstats.js');
       const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days')) || 14));
       return json({ stats: await newsStats(days) });
+    }
+    // חיפושים: מזג אוויר + חנויות ועסקים
+    if (path === 'lookups' && method === 'GET') {
+      const { recentLookups } = await import('../../../lib/store.js');
+      const [weather, search] = await Promise.all([recentLookups('weather', 100), recentLookups('search', 100)]);
+      return json({ weather, search });
     }
     if (path === 'transit/log' && method === 'GET') {
       const { transitLog } = await import('../../../lib/transit.js');

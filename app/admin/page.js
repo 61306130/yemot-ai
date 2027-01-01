@@ -611,6 +611,7 @@ const TABS = [
   ['news', 'חדשות', I.news, 'שירותים'],
   ['podcast', 'פודקאסט', I.mic, 'שירותים'],
   ['transit', 'תחבורה', I.route, 'שירותים'],
+  ['lookups', 'מזג אוויר וחיפושים', I.search || I.grid, 'שירותים'],
   ['voting', 'הצבעה', I.vote, 'שירותים'],
   ['songs', 'קו השירים', I.music || I.mic, 'שירותים'],
   ['tz', 'צינתוקים', I.bell || I.mic, 'שירותים'],
@@ -631,12 +632,69 @@ function usePrefs() {
   return [p, (patch) => setP((o) => ({ ...o, ...patch }))];
 }
 
-function TzTab({ api, notify }) {
+function Lookups({ api, go }) {
+  const [d, reload, err] = useLoad(() => api('lookups'), [api]);
+  const [tab, setTab] = useState('weather');
+  const weather = d?.weather || [];
+  const search = d?.search || [];
+  const when = (t) => { try { return new Date(t).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const top = (rows) => Object.entries(rows.reduce((m, r) => { const k = (r.text || '').trim(); if (k) m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const list = tab === 'weather' ? weather : search;
+  const topList = top(list);
+  const maxTop = Math.max(1, ...topList.map((x) => x[1]));
+  return (
+    <>
+      <Head title="מזג אוויר וחיפושים" sub="מה המאזינים חיפשו — מזג אוויר (שלוחה 6) ומידע על חנויות ועסקים (שלוחה 4)" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
+      {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (<>
+        <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))' }}>
+          <div className="kp glass"><div className="kh">☀️ חיפושי מזג אוויר</div><div className="kv"><CountUp v={weather.length} /></div></div>
+          <div className="kp glass"><div className="kh">🔎 חיפושי חנויות ועסקים</div><div className="kv"><CountUp v={search.length} /></div></div>
+          <div className="kp glass"><div className="kh">מאזינים שונים</div><div className="kv"><CountUp v={new Set([...weather, ...search].map((r) => r.phone)).size} /></div></div>
+        </div>
+        <div className="vt-tabs" style={{ marginTop: 16 }}>
+          {[['weather', `☀️ מזג אוויר (${weather.length})`], ['search', `🔎 חנויות ועסקים (${search.length})`]].map(([k, l]) => (
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+          ))}
+        </div>
+        <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1.5fr) minmax(0,1fr)', gap: 16, alignItems: 'start' }}>
+          {/* רשימה אחרונה */}
+          <div className="card glass">
+            <div className="ch"><div><h3>{tab === 'weather' ? 'חיפושי מזג אוויר אחרונים' : 'חיפושים אחרונים'}</h3><p className="mt">לחיצה פותחת את עמוד המשתמש</p></div></div>
+            {!list.length ? <Empty icon={tab === 'weather' ? '☀️' : '🔎'} text="אין עדיין חיפושים" /> : list.slice(0, 80).map((r, i) => (
+              <div key={i} className="row" style={{ alignItems: 'center', cursor: go ? 'pointer' : 'default' }} onClick={() => go && openUserPage(go, r.phone)}>
+                <div className="av" style={{ fontSize: 17 }}>{tab === 'weather' ? '☀️' : '🔎'}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="nm" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.text}</div>
+                  <div className="mt" style={{ fontSize: 12.5 }}>{r.name || fmtPhone(r.phone)} · {when(r.created_at)}{r.sys ? ` · מערכת ${r.sys}` : ''}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* פופולריים */}
+          <div className="card glass">
+            <div className="ch"><div><h3>{tab === 'weather' ? '🏙️ מקומות מבוקשים' : '🔥 חיפושים נפוצים'}</h3></div></div>
+            {!topList.length ? <Empty text="אין נתונים" /> : topList.map(([name, c]) => (
+              <div key={name} style={{ marginBottom: 9 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}><b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</b><span className="mt">{c}</span></div>
+                <div className="meter"><i style={{ width: `${(c / maxTop) * 100}%` }} /></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </>)}
+    </>
+  );
+}
+
+function TzTab({ api, notify, go }) {
   const [d, reload, err] = useLoad(() => api('tz/list'), [api]);
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState('');
+  const [sel, setSel] = useState(() => new Set());
+  const [q, setQ] = useState('');
   const reminders = d?.reminders || [];
   const registered = d?.registered || [];
+  const shown = registered.filter((r) => !q || `${r.name} ${r.phone} ${r.sys || ''}`.includes(q));
   const when = (at, daily) => { try { const t = new Date(at); return (daily ? 'כל יום ' : '') + t.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return '—'; } };
   const send = async () => {
     const ph = phone.replace(/\D/g, ''); if (!ph) return notify('הזן מספר', 'err');
@@ -644,21 +702,63 @@ function TzTab({ api, notify }) {
     try { await api('tz/send', { method: 'POST', body: { phone: ph } }); notify('הצינתוק נשלח'); setPhone(''); } catch (e) { notify(e.message, 'err'); }
     setBusy('');
   };
+  const sendOne = async (ph) => { try { await api('tz/send', { method: 'POST', body: { phone: ph } }); notify('הצינתוק נשלח'); } catch (e) { notify(e.message, 'err'); } };
+  const toggle = (ph) => setSel((s) => { const n = new Set(s); n.has(ph) ? n.delete(ph) : n.add(ph); return n; });
+  const allShown = shown.length > 0 && shown.every((r) => sel.has(r.phone));
+  const toggleAll = () => setSel(() => allShown ? new Set() : new Set(shown.map((r) => r.phone)));
+  const bulk = async (mode) => {
+    const body = mode === 'all' ? { all: true } : { phones: [...sel] };
+    const count = mode === 'all' ? registered.length : sel.size;
+    if (!count) return notify('לא נבחרו מספרים', 'err');
+    if (!confirm(`לשלוח צינתוק ל-${count} ${count === 1 ? 'מספר' : 'מספרים'}?`)) return;
+    setBusy('bulk');
+    try { const r = await api('tz/send-bulk', { method: 'POST', body }); notify(`נשלחו ${r.sent}${r.failed ? `, נכשלו ${r.failed}` : ''}`); if (mode !== 'all') setSel(new Set()); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy('');
+  };
   const cancel = async (id) => { if (!confirm('לבטל את התזכורת?')) return; try { await api('tz/cancel', { method: 'POST', body: { id } }); notify('בוטל'); reload(); } catch (e) { notify(e.message, 'err'); } };
+  const inp = { padding: '9px 11px', borderRadius: 10, border: '1px solid var(--bd)', background: 'var(--panel2)', color: 'var(--txt)', fontSize: 14 };
   return (
     <>
-      <Head title="צינתוקים ותזכורות" sub="מי ביקש צינתוק, מי רשום, והפעלה ידנית" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
+      <Head title="צינתוקים ותזכורות" sub="מי אישר צינתוקים, באילו מערכות, והפעלה — ליחיד, לנבחרים או לכולם" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
       {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (<>
         <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))' }}>
           <div className="kp glass"><div className="kh">תזכורות פעילות</div><div className="kv"><CountUp v={reminders.length} /></div></div>
           <div className="kp glass"><div className="kh">רשומים לצינתוקים</div><div className="kv"><CountUp v={registered.length} /></div></div>
+          <div className="kp glass"><div className="kh">מערכות שונות</div><div className="kv"><CountUp v={new Set(registered.map((r) => r.sys || 'ראשי')).size} /></div></div>
         </div>
         <div className="card glass" style={{ marginTop: 16 }}>
           <div className="ch"><div><h3>הפעלת צינתוק ידנית</h3><p className="mt">שולח צינתוק עכשיו למספר שכבר רשום לצינתוקים</p></div></div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input dir="ltr" placeholder="0501234567" value={phone} onChange={(e) => setPhone(e.target.value)} style={{ flex: '1 1 180px', padding: 11, borderRadius: 10, border: '1px solid var(--bd)', background: 'var(--panel2)', color: 'var(--txt)' }} />
+            <input dir="ltr" placeholder="0501234567" value={phone} onChange={(e) => setPhone(e.target.value)} style={{ ...inp, flex: '1 1 180px' }} />
             <button className="btn" disabled={busy === 'send'} onClick={send}>{busy === 'send' ? <span className="spin" /> : 'שלח צינתוק'}</button>
           </div>
+        </div>
+        {/* רשומים — בחירה מרובה + שליחה לכולם/לנבחרים */}
+        <div className="card glass" style={{ marginTop: 16 }}>
+          <div className="ch">
+            <div><h3>רשומים לצינתוקים ({registered.length})</h3><p className="mt">מי שאישר לקבל צינתוקים, ובאיזו מערכת</p></div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button className="btn sm" disabled={busy === 'bulk' || !sel.size} onClick={() => bulk('sel')}>שלח לנבחרים ({sel.size})</button>
+              <button className="btn ghost sm" disabled={busy === 'bulk' || !registered.length} onClick={() => bulk('all')}>שלח לכולם</button>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+            <input placeholder="חיפוש שם / מספר / מערכת" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...inp, flex: '1 1 200px' }} />
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
+              <input type="checkbox" checked={allShown} onChange={toggleAll} /> בחר הכל
+            </label>
+          </div>
+          {!shown.length ? <Empty icon="📞" text="אין רשומים" /> : shown.map((r, i) => (
+            <div key={i} className="row" style={{ alignItems: 'center', gap: 10 }}>
+              <input type="checkbox" checked={sel.has(r.phone)} onChange={() => toggle(r.phone)} />
+              <div style={{ flex: 1, cursor: go ? 'pointer' : 'default' }} onClick={() => go && openUserPage(go, r.phone)}>
+                <div className="nm">{r.name || fmtPhone(r.phone)}</div>
+                <div className="mt" style={{ fontSize: 12.5 }}>{fmtPhone(r.phone)} · {r.sys ? `מערכת ${r.sys}` : 'הקו הראשי'} · נרשם {when(r.created_at)}</div>
+              </div>
+              <button className="btn ghost sm" onClick={() => sendOne(r.phone)}>צינתוק</button>
+            </div>
+          ))}
         </div>
         <div className="card glass" style={{ marginTop: 16 }}>
           <div className="ch"><div><h3>בקשות צינתוק / תזכורות ({reminders.length})</h3></div></div>
@@ -670,19 +770,14 @@ function TzTab({ api, notify }) {
             </div>
           ))}
         </div>
-        <div className="card glass" style={{ marginTop: 16 }}>
-          <div className="ch"><div><h3>רשומים לצינתוקים ({registered.length})</h3><p className="mt">מי שאישר לקבל צינתוקים מבוטי</p></div></div>
-          {!registered.length ? <Empty text="אין רשומים עדיין" /> : registered.map((r, i) => (
-            <div key={i} className="row" style={{ alignItems: 'center' }}>
-              <div style={{ flex: 1 }}><div className="nm">{r.name || fmtPhone(r.phone)}</div>
-                <div className="mt">{fmtPhone(r.phone)}{r.sys ? ` · מערכת ${r.sys}` : ''} · נרשם {when(r.created_at)}</div></div>
-              <button className="btn ghost sm" onClick={() => { setPhone(r.phone); setTimeout(send, 50); }}>שלח צינתוק</button>
-            </div>
-          ))}
-        </div>
       </>)}
     </>
   );
+}
+// מעבר לעמוד המשתמש (לשונית בוט AI) עם פתיחה אוטומטית
+function openUserPage(go, phone) {
+  try { sessionStorage.setItem('bot_q', phone); sessionStorage.setItem('bot_open', phone); } catch {}
+  go('bot');
 }
 
 function Dash({ onLogout, readOnly = false, viewerName = '' }) {
@@ -714,7 +809,7 @@ function Dash({ onLogout, readOnly = false, viewerName = '' }) {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const go = (id) => { setTab(id); setOpen(false); setPal(false); try { document.querySelector('.main')?.scrollTo({ top: 0, behavior: 'smooth' }); } catch {} };
-  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, songs: SongsLine, tz: TzTab, system: System }[tab];
+  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, lookups: Lookups, voting: Voting, songs: SongsLine, tz: TzTab, system: System }[tab];
   const cur = TABS.find((t) => t[0] === tab);
   const errN = pulseD?.kpi?.errors24h || 0;
   const live = pulseD?.kpi?.live || 0;
@@ -1799,7 +1894,7 @@ function Systems({ api, notify }) {
   );
 }
 
-function ProfileStats({ api, notify }) {
+function ProfileStats({ api, notify, go }) {
   const [gender, setGender] = useState('');
   const [ageMin, setAgeMin] = useState('');
   const [ageMax, setAgeMax] = useState('');
@@ -1870,17 +1965,20 @@ function ProfileStats({ api, notify }) {
         <div className="card glass">
           <div className="ch"><div><h3>{filtered ? 'תוצאות הסינון' : 'כל המאזינים'} <span className="mt">· {d.list.length}</span></h3></div></div>
           {!d.list.length ? <Empty icon="👤" text="לא נמצאו מאזינים" /> : d.list.map((u) => (
-            <div key={u.phone} className="row" style={{ alignItems: 'center' }}>
-              <div style={{ flex: 1 }}>
-                <div className="nm">{u.name || fmtPhone(u.phone)}</div>
+            <div key={u.phone} className="row" style={{ alignItems: 'center', cursor: go ? 'pointer' : 'default' }} onClick={() => go && openUserPage(go, u.phone)} title="לעמוד המשתמש">
+              <div className="av" style={{ background: u.gender === 'f' ? 'linear-gradient(135deg,#ff5c9d,#ff9f5c)' : u.gender === 'm' ? 'linear-gradient(135deg,#6b5cff,#38c6db)' : 'var(--panel3)', color: '#fff' }}>{(u.name || '?').trim()[0] || '?'}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="nm">{u.name || fmtPhone(u.phone)}
+                  {u.gender ? <span className="tag" style={{ marginInlineStart: 6 }}>{gName(u.gender)}</span> : null}
+                  {u.age ? <span className="tag ok" style={{ marginInlineStart: 4 }}>גיל {u.age}</span> : null}
+                </div>
                 <div className="mt" style={{ fontSize: 12.5 }}>
                   {fmtPhone(u.phone)}
-                  {u.gender ? ' · ' + gName(u.gender) : ''}
-                  {u.age ? ' · גיל ' + u.age : ''}
                   {u.city ? ' · ' + u.city : ''}
                   {(u.interests || []).length ? ' · ' + u.interests.slice(0, 4).join(', ') : ''}
                 </div>
               </div>
+              <span className="mt" style={{ fontSize: 18, opacity: .5 }}>‹</span>
             </div>
           ))}
         </div>
@@ -2400,6 +2498,11 @@ function BotUsers({ api, notify }) {
     setSel(phone); setProf(null); setOpen(null);
     try { setProf((await api(`users?phone=${encodeURIComponent(phone)}`)).profile); } catch (e) { notify(e.message, 'err'); }
   };
+  // פתיחה אוטומטית של משתמש כשמגיעים מלשונית אחרת (צינתוקים / גיל ומגדר)
+  useEffect(() => {
+    let ph = ''; try { ph = sessionStorage.getItem('bot_open') || ''; sessionStorage.removeItem('bot_open'); } catch {}
+    if (ph) pick(ph);
+  }, []); // eslint-disable-line
   const expand = async (id) => {
     if (open === id) { setOpen(null); return; }
     setOpen(id); setMsgs(null);

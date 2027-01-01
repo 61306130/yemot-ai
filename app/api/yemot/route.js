@@ -650,6 +650,8 @@ async function handle(request, { mode = '' } = {}) {
     if (!transcript) {
       return reply(recordRead(await say(EN ? 'Sorry, I did not understand. Please say it again after the beep, and press pound when you are done.' : 'סליחה, לא הבנתי. אמרו את השאלה שוב אחרי הצליל, ובסיום הקישו סולמית.', { cache: true, ...vo }), n + 1));
     }
+    // תיעוד חיפושים בשלוחת "חנויות ועסקים" (מידע על מקומות), לעמוד החיפושים בניהול
+    if (SEARCH && hasDb) { const { logLookup } = await import('../../../lib/store.js'); logLookup('search', phone, transcript, currentToken()?.split(':')[0] || ''); }
     // מעבר שפה: "דבר איתי באנגלית" / "Hebrew please"
     if (!SEARCH && hasDb) {
       const t = String(transcript).trim();

@@ -4,7 +4,7 @@
 import { reply, readParams, digitsRead, recordRead, downloadRecording } from '../../../lib/yemot.js';
 import { say } from '../../../lib/voice.js';
 import { transcribe } from '../../../lib/ai.js';
-import { loadState, saveState, logError, getSettings } from '../../../lib/store.js';
+import { loadState, saveState, logError, getSettings, logLookup } from '../../../lib/store.js';
 import { resolveSystem, enterSystem } from '../../../lib/systems.js';
 import { trackEntry, isBlocked, BLOCKED_REPLY } from '../../../lib/entries.js';
 import { geocodePlace, getWeather, currentText, daysText } from '../../../lib/weather.js';
@@ -52,6 +52,7 @@ async function handle(request) {
       const data = await getWeather(place.lat, place.lon);
       if (!data?.current) { await saveState(key, { stage: 'ask', silent: 0 }); return reply(recordRead([await V('סליחה, לא הצלחתי לקבל את מזג האוויר כרגע. נסו שוב בעוד רגע, אחרי הצליל ובסיום סולמית.')], next)); }
       await saveState(key, { stage: 'menu', place: place.name, lat: place.lat, lon: place.lon });
+      logLookup('weather', p.ApiPhone, place.name);
       return reply(digitsRead([await V(currentText(place.name, data), `wx-${callId}-${n}`), await V(MENU)], next, { min: 1, max: 1, secWait: 12 }));
     }
 
