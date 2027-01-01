@@ -54,7 +54,8 @@ function viewerToken(request) {
   return t && process.env.PROXY_SECRET && eq(pk, process.env.PROXY_SECRET) ? t : '';
 }
 // גם בקריאה בלבד - לא מריצים בדיקות שעולות כסף / מפעילות דברים
-const VIEW_BLOCKED = new Set(['aitest', 'systems/cf', 'systems/monitor', 'viewlinks']);
+// systems/monitor מותר בצפייה (נתוני DB בלבד) כדי שהצופה יראה את עמוד המערכות. systems/cf חסום (קריאות Cloudflare יקרות).
+const VIEW_BLOCKED = new Set(['aitest', 'systems/cf', 'viewlinks']);
 
 async function handle(request, ctx, internal = false) {
   const path = new URL(request.url).searchParams.get('p') || '';
@@ -73,14 +74,22 @@ async function handle(request, ctx, internal = false) {
     const vl = await import('../../../lib/viewlinks.js');
     if (path === 'view-open' && method === 'POST') {
       const r = await vl.openViewLink(viewToken);
-      return r ? json({ ok: true, session: r.session, until: r.until }) : json({ ok: false, error: 'הקישור כבר נוצל או שפג תוקפו' }, 410);
+      return r ? json({ ok: true, session: r.session, until: r.until, name: r.note }) : json({ ok: false, error: 'הקישור כבר נוצל או שפג תוקפו' }, 410);
     }
-    const until = await vl.checkViewSession(viewToken, request.headers.get('x-view-key'));
-    if (!until) return json({ ok: false, error: 'זמן הצפייה הסתיים', expired: true }, 401);
-    if (path === 'view-status') return json({ ok: true, until });
+    const sess = await vl.checkViewSession(viewToken, request.headers.get('x-view-key'));
+    if (!sess) return json({ ok: false, error: 'זמן הצפייה הסתיים', expired: true }, 401);
+    if (path === 'view-status') return json({ ok: true, until: sess.until, name: sess.note });
     if (method !== 'GET' || VIEW_BLOCKED.has(path)) return json({ ok: false, error: 'מצב צפייה בלבד - אי אפשר לשנות כלום' }, 403);
+    // השמעת שירים: תגובת אודיו (לא JSON) - מעבירים כמו שהיא, בלי redact
+    if (path === 'songs/audio') {
+      return handle(new Request(request.url, { method: 'GET', headers: { 'x-admin-key': PASSWORD } }), ctx, true);
+    }
     const res = await handle(new Request(request.url, { method: 'GET', headers: { 'x-admin-key': PASSWORD } }), ctx, true);
-    const data = await res.json().catch(() => ({}));
+    let data = await res.json().catch(() => ({}));
+    // בעמוד משתמשי הבוט - לא מציגים לצופה את המשתמשים המנהלים
+    if (path === 'users' && data && Array.isArray(data.users)) {
+      data = { ...data, users: data.users.filter((u) => !u.is_admin) };
+    }
     return json(vl.redact(data), res.status);
   }
 

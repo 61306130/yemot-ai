@@ -407,15 +407,17 @@ export default function Admin() {
     if (isViewer()) {
       const open = async () => {
         let until = sessionStorage.getItem(VKEY + '_until');
+        let name = sessionStorage.getItem(VKEY + '_name') || '';
         if (!sessionStorage.getItem(VKEY)) {
           const r = await fetch('/api/admin?p=view-open', { method: 'POST' }).catch(() => null);
           const d = r ? await r.json().catch(() => ({})) : {};
           if (!d.ok) return setViewer({ error: d.error || 'תקלת תקשורת' });
           sessionStorage.setItem(VKEY, d.session);
           sessionStorage.setItem(VKEY + '_until', d.until);
-          until = d.until;
+          if (d.name) sessionStorage.setItem(VKEY + '_name', d.name);
+          until = d.until; name = d.name || '';
         }
-        setViewer({ until });
+        setViewer({ until, name });
       };
       open().finally(() => setReady(true));
       return;
@@ -428,7 +430,7 @@ export default function Admin() {
       <style>{CSS}</style>
       <div className="aurora" />
       {viewer.error ? <div className="login-wrap"><div className="login glass" style={{ textAlign: 'center' }}><h1>🔒</h1><p>{viewer.error}</p></div></div>
-        : <ViewerShell until={viewer.until} onEnd={() => { sessionStorage.removeItem(VKEY); setViewer({ error: 'זמן הצפייה הסתיים' }); }} />}
+        : <ViewerShell until={viewer.until} name={viewer.name} onEnd={() => { sessionStorage.removeItem(VKEY); setViewer({ error: 'זמן הצפייה הסתיים' }); }} />}
     </>
   );
   if (!ready) return <><style>{CSS}</style><div className="aurora" /></>;
@@ -499,7 +501,7 @@ function EntryLog({ entries }) {
 }
 
 /* ---------------- צפייה בלבד ---------------- */
-function ViewerShell({ until, onEnd }) {
+function ViewerShell({ until, name, onEnd }) {
   const [left, setLeft] = useState(() => new Date(until).getTime() - Date.now());
   useEffect(() => {
     const t = setInterval(() => {
@@ -512,8 +514,8 @@ function ViewerShell({ until, onEnd }) {
   const m = Math.max(0, Math.floor(left / 60000)), sec = Math.max(0, Math.floor((left % 60000) / 1000));
   return (
     <div className="ro">
-      <div className="ro-bar">👁️ מצב צפייה בלבד · אי אפשר לשנות הגדרות · נותרו {m}:{String(sec).padStart(2, '0')} דקות</div>
-      <Dash onLogout={onEnd} readOnly />
+      <div className="ro-bar">👁️ {name ? name + ' · ' : ''}מצב צפייה בלבד · אי אפשר לשנות הגדרות · נותרו {m}:{String(sec).padStart(2, '0')} דקות</div>
+      <Dash onLogout={onEnd} readOnly viewerName={name} />
     </div>
   );
 }
@@ -683,7 +685,7 @@ function TzTab({ api, notify }) {
   );
 }
 
-function Dash({ onLogout, readOnly = false }) {
+function Dash({ onLogout, readOnly = false, viewerName = '' }) {
   const [tab, setTab] = useState('overview');
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState(null);
@@ -768,7 +770,7 @@ function Dash({ onLogout, readOnly = false }) {
           </div>
         </div>
         <div key={tab} style={{ animation: 'rise .45s cubic-bezier(.2,.8,.2,1) both' }}>
-          <Section api={api} notify={notify} pulse={pulseD} go={go} />
+          <Section api={api} notify={notify} pulse={pulseD} go={go} viewerName={viewerName} />
         </div>
       </main>
       {pal && <Palette onClose={() => setPal(false)} go={go} api={api} notify={notify} prefs={prefs} setPrefs={setPrefs} />}
@@ -944,7 +946,7 @@ function LiveNow({ api, onClose }) {
   );
 }
 
-function Overview({ api, pulse: p, go }) {
+function Overview({ api, pulse: p, go, viewerName = '' }) {
   if (!p) return <Loading />;
   if (!p.ok) return <div className="card glass"><Empty icon="🗄️" text="מסד הנתונים לא מחובר עדיין" /></div>;
   const k = p.kpi;
@@ -966,7 +968,7 @@ function Overview({ api, pulse: p, go }) {
   return (
     <>
       <div className="hero">
-        <div><h1>{hello}, <span>מנהל</span> 👋</h1><div className="sub">{heDate} · {k.callsToday} שיחות היום · {k.live ? `${k.live} מתקשרים בקו עכשיו` : 'אין כרגע שיחות פעילות'}</div></div>
+        <div><h1>{hello}, <span>{viewerName || 'מנהל'}</span> 👋</h1><div className="sub">{heDate} · {k.callsToday} שיחות היום · {k.live ? `${k.live} מתקשרים בקו עכשיו` : 'אין כרגע שיחות פעילות'}</div></div>
         <div className="qa">
           <button className="btn ghost sm" onClick={() => go('voting')}>🗳️ הצבעה</button>
           <button className="btn ghost sm" onClick={() => go('news')}>📰 חדשות</button>
