@@ -14,7 +14,20 @@ import { referralBonus, registerReferral, REF_BONUS } from '../../../lib/referra
 import { digitsRead } from '../../../lib/yemot.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
-import { holdMusic } from '../../../lib/music.js';
+import { holdMusic, holdSegment, holdSegmentCount } from '../../../lib/music.js';
+// מנגינה רציפה: כל מתקשר "ממשיך מאיפה שעצר" (המיקום נשמר פר-טלפון, בין המתנות ובין שיחות). כיבוי: MUSIC_CONTINUOUS=0
+const MUSIC_CONTINUOUS = process.env.MUSIC_CONTINUOUS !== '0';
+async function nextMusic(phone, round) {
+  if (!MUSIC_CONTINUOUS) return holdMusic(undefined, { round }).catch(() => null);
+  try {
+    const total = holdSegmentCount();
+    const k = `musicpos:${phone || 'x'}`;
+    const pos = Number((await loadState(k).catch(() => null))?.i) || 0;
+    const ref = await holdSegment(pos);
+    await saveState(k, { i: (pos + 1) % total }).catch(() => {});
+    return ref;
+  } catch (e) { return holdMusic(undefined, { round }).catch(() => null); } // נפילה למנגינה הישנה אם משהו נכשל
+}
 import { reminderTurn, reminderReturn, reminderGreeting, regDelivered } from '../../../lib/reminder-bot.js';
 import { needsConsent, recordConsent, TERMS_VERSION, TERMS_TEXT, PRIVACY_TEXT, CONSENT_PROMPT, CONSENT_INTRO_NEW, CONSENT_INTRO_UPDATE, CONSENT_DONE } from '../../../lib/terms.js';
 // שער אישור התנאים פעיל כברירת מחדל. לכיבוי חירום: CONSENT_GATE=0 ב-Vercel
@@ -908,17 +921,18 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
       await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
     })();
     waitUntil(work);
-    // תשובה מהירה: אם היא מוכנה כמעט מיד (0.9 שניות) - בלי מנגינה. אחרת מתחילים מנגינה מהר,
-    // כדי שהמתקשר לא ישב בשקט בהתחלה (בוטי כמעט אף פעם לא עונה תוך 2 שניות ממילא)
-    const fast = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 900))]);
+    // תשובה מיידית רק אם היא ממש מוכנה תוך חצי שנייה (נדיר) - אחרת המנגינה מתחילה מיד, כמבוקש
+    const fast = await Promise.race([work.then(() => true), new Promise((r) => setTimeout(() => r(false), 500))]);
     if (fast) { const j = await loadState(jobKey).catch(() => null); if (j?.status === 'done') return out(j.reply); }
-    const music = await holdMusic(undefined, { round: waits + 1 }).catch(() => null);
+    const music = await nextMusic(p.ApiPhone, waits + 1);
     if (!music) { await work; const j = await loadState(jobKey); return out(j?.reply || ''); } // בלי מנגינה - כמו פעם
     return musicReply(music);
   }
   if (job.status === 'done') return out(job.reply);
-  // עדיין עובד: מחכים עד ~8 שניות לתשובה (בדיקה כל ~900 מ"ש כדי לא להעמיס על מסד הנתונים)
-  for (let i = 0; i < 9; i++) {
+  // עדיין עובד: בדיקה קצרה לתשובה, ואם אין - ממשיכים מיד את המנגינה (רציף, בלי שתיקה ארוכה).
+  // הבדיקה קצרה יותר במצב רציף כי המנגינה ממשיכה מהנקודה האחרונה וקטע חדש נטען מהר.
+  const polls = MUSIC_CONTINUOUS ? 3 : 9;
+  for (let i = 0; i < polls; i++) {
     await new Promise((r) => setTimeout(r, 900));
     const j = await loadState(jobKey).catch(() => null);
     if (j?.status === 'done') return out(j.reply);
@@ -931,7 +945,7 @@ async function musicGate(jobKey, runQuestion, p = {}, n = 0) {
     await saveState(jobKey, { status: 'done', reply: text, at: Date.now() });
     return out(text);
   }
-  const music = await holdMusic(undefined, { round: waits + 1 }).catch(() => null);
+  const music = await nextMusic(p.ApiPhone, waits + 1);
   return musicReply(music || 't-רק עוד רגע');
 }
 
