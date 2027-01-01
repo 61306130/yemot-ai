@@ -14,17 +14,24 @@ import { referralBonus, registerReferral, REF_BONUS } from '../../../lib/referra
 import { digitsRead } from '../../../lib/yemot.js';
 import { resolveSystem, enterSystem, currentToken, isSystemOwner } from '../../../lib/systems.js';
 import { waitUntil } from '@vercel/functions';
-import { holdMusic, holdSegment, holdSegmentCount } from '../../../lib/music.js';
+import { holdMusic, holdSegment, holdSegmentCount, holdTrackCount } from '../../../lib/music.js';
 // מנגינה רציפה: כל מתקשר "ממשיך מאיפה שעצר" (המיקום נשמר פר-טלפון, בין המתנות ובין שיחות). כיבוי: MUSIC_CONTINUOUS=0
+// תורנות: מסיימים את מנגינה 1 לגמרי, עוברים למנגינה 2, וחוזר חלילה - פר מתקשר.
 const MUSIC_CONTINUOUS = process.env.MUSIC_CONTINUOUS !== '0';
 async function nextMusic(phone, round) {
   if (!MUSIC_CONTINUOUS) return holdMusic(undefined, { round }).catch(() => null);
   try {
-    const total = holdSegmentCount();
+    const tracks = holdTrackCount();
     const k = `musicpos:${phone || 'x'}`;
-    const pos = Number((await loadState(k).catch(() => null))?.i) || 0;
-    const ref = await holdSegment(pos);
-    await saveState(k, { i: (pos + 1) % total }).catch(() => {});
+    const st = (await loadState(k).catch(() => null)) || {};
+    let track = ((Number(st.t) || 0) % tracks + tracks) % tracks;
+    let pos = Number(st.i) || 0;
+    let total = holdSegmentCount(track);
+    if (pos >= total) { track = (track + 1) % tracks; pos = 0; total = holdSegmentCount(track); } // סיים מנגינה - לבאה
+    const ref = await holdSegment(pos, undefined, track);
+    let nt = track, ni = pos + 1;
+    if (ni >= total) { nt = (track + 1) % tracks; ni = 0; } // סוף המנגינה - עוברים לתורנות הבאה
+    await saveState(k, { t: nt, i: ni }).catch(() => {});
     return ref;
   } catch (e) { return holdMusic(undefined, { round }).catch(() => null); } // נפילה למנגינה הישנה אם משהו נכשל
 }
@@ -686,6 +693,17 @@ async function handle(request, { mode = '' } = {}) {
     // פרופיל כללי של המתקשר (לא-פולשני) - להתאמת התשובות
     const { getProfile, profileText, learnProfile } = await import('../../../lib/profiles.js');
     const prof = !SEARCH && hasDb && !phone.startsWith('hidden') ? await getProfile(phone).catch(() => null) : null;
+    // נדנוד עדין לגילוי גיל: רק אם לא ידוע גיל, לא בחיפוש/אנגלית, ועד 3 שיחות שונות (לא בכל תור ולא לנצח)
+    let ageRule = '';
+    if (!EN && !SEARCH && hasDb && !phone.startsWith('hidden') && !prof?.age) {
+      const ak = `ageask:${phone}`;
+      const aState = (await loadState(ak).catch(() => null)) || {};
+      const asks = Number(aState.n) || 0;
+      if (asks < 3) {
+        ageRule = '\n\nעדיין אינך יודע את גיל המתקשר. אם מזדמן רגע טבעי (למשל כשהתשובה יכולה להשתנות לפי גיל, או בשיחה קלילה), שאל אותו בעדינות ובקלילות מה גילו או באיזה טווח גיל הוא - כבדרך אגב, משפט אחד, ורק אם זה באמת משתלב ולא נשמע מאולץ או חוקר. אל תשאל יותר מפעם אחת בשיחה, ואל תתעקש אם התחמק.';
+        if (aState.call !== callId) await saveState(ak, { n: asks + 1, call: callId }).catch(() => {});
+      }
+    }
     // ---- תזכורות בצינתוק ("תזכיר לי ב-5 להתפלל") ----
     if (!SEARCH && !phone.startsWith('hidden')) {
       const rem = await reminderTurn({ transcript, phone, callId, n, sys, did: p.ApiDID || p.ApiRealDID || '' }).catch((e) => { logError('reminder', e); return null; });
@@ -777,6 +795,7 @@ async function handle(request, { mode = '' } = {}) {
       // המשכיות: לא לקפוץ לנושא אחר בשאלת המשך
       '\nההודעות שלמעלה הן שיחה אחת מתמשכת עם אותו מתקשר. כשהוא שואל שאלת המשך (למשל "ולמה", "אז מה כדאי", "תן דוגמה", "ומה עם", "בכמה"), המשך בדיוק באותו נושא מהתשובה הקודמת שלך, ואל תקפוץ לנושא אחר. אם לא ברור על מה ההמשך, הסתמך על מה שאמרת לאחרונה.' +
       (prof && profileText(prof) ? `\n\nמה שידוע לך על המתקשר הזה (לשימוש טבעי בלבד - אל תחשוף שיש לך פרופיל ואל תחקור): ${profileText(prof)}. השתמש בזה רק כשזה עוזר להתאים את התשובה.` : '') +
+      ageRule +
       quotaInfo;
     const searchOn = st['bot.search'] !== false;
     const forceSearch = SEARCH || (searchOn && (MUST_SEARCH.test(transcript) || PLACE_Q.test(transcript)));

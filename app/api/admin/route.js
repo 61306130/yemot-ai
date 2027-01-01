@@ -319,6 +319,23 @@ async function handle(request, ctx, internal = false) {
       if (id) return json({ messages: await callMessages(id) });
       return json({ calls: await recentCalls(60) });
     }
+    // עריכת פרופיל מאזין (מגדר, גיל, עיר, קטגוריות, הערה, מחיקת נתון)
+    if (path === 'profiles/set' && method === 'POST') {
+      const { adminSetProfile } = await import('../../../lib/profiles.js');
+      const { phone, ...patch } = await body(request);
+      if (!phone) return json({ ok: false, error: 'חסר טלפון' }, 400);
+      return json({ ok: true, profile: await adminSetProfile(String(phone), patch) });
+    }
+    // סטטיסטיקות וסינון לפי גיל/מגדר/קטגוריה
+    if (path === 'profiles/stats' && method === 'GET') {
+      const { profileStats } = await import('../../../lib/profiles.js');
+      const u = new URL(request.url);
+      return json(await profileStats({
+        gender: u.searchParams.get('gender') || null,
+        ageMin: u.searchParams.get('ageMin'), ageMax: u.searchParams.get('ageMax'),
+        interest: u.searchParams.get('interest') || null,
+      }));
+    }
     if (path === 'callers' && method === 'GET') return json({ callers: await listCallers() });
     if (path === 'callers' && method === 'POST') {
       const { phone, ...fields } = await body(request);

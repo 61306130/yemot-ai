@@ -59,8 +59,8 @@ input,textarea,select{font-family:inherit}
 .brand .mark{width:42px;height:42px;border-radius:13px;background:var(--grad);display:grid;place-items:center;flex:0 0 auto;box-shadow:0 8px 24px rgba(124,92,255,.45)}
 .brand b{font-size:18px;font-weight:800;letter-spacing:-.3px;display:block;line-height:1.1}
 .brand span{font-size:11.5px;color:var(--muted)}
-.nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;overflow-x:hidden;flex:1 1 0;min-height:0;margin:0 -4px;padding:0 4px}
-.nav button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 13px;border:none;border-radius:13px;
+.nav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;flex:1 1 0;min-height:0;margin:0 -4px;padding:0 4px}
+.nav button{display:flex;align-items:center;gap:12px;width:100%;padding:9px 13px;border:none;border-radius:13px;
   background:transparent;color:var(--muted);font-size:14.5px;font-weight:500;text-align:right;transition:.18s;position:relative}
 .nav button:hover{background:var(--panel2);color:var(--txt)}
 .nav button.on{background:var(--panel2);color:var(--txt)}
@@ -198,13 +198,38 @@ textarea.inp{resize:vertical;min-height:92px;line-height:1.6}
 .loading{display:grid;place-items:center;padding:60px;color:var(--muted)}
 
 @media(max-width:860px){
-  .shell{grid-template-columns:1fr;padding:12px;gap:12px}
-  .side{position:fixed;top:12px;bottom:12px;right:12px;left:auto;z-index:50;width:260px;height:auto;max-height:calc(100vh - 24px);transform:translateX(calc(100% + 30px));transition:transform .35s cubic-bezier(.2,.8,.2,1);animation:none}
+  .shell{grid-template-columns:1fr;padding:12px;gap:12px;height:auto;min-height:100dvh;overflow:visible}
+  /* מגירת צד מקובעת: נפתחת מהצד, גלילה פנימית בלבד - לא זזה עם התוכן */
+  .side{position:fixed;top:12px;bottom:12px;right:12px;left:auto;z-index:50;width:min(280px,86vw);height:auto;max-height:calc(100dvh - 24px);transform:translateX(calc(100% + 30px));transition:transform .35s cubic-bezier(.2,.8,.2,1);animation:none;overflow:hidden}
   .side.open{transform:none}
   .menu-btn{display:grid!important}
+  .main{height:auto;overflow:visible;padding:4px 2px 48px}
+  .head{margin-bottom:16px}
   .head h2{font-size:22px}
   .grid.cols,.grid.cols.wide{grid-template-columns:minmax(0,1fr)}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* תתי-טאבים נגללים לרוחב במקום להישבר לשורות */
+  .vt-tabs{flex-wrap:nowrap;overflow-x:auto;width:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .vt-tabs::-webkit-scrollbar{display:none}
+  .vt-tabs button{flex:0 0 auto;white-space:nowrap}
+  .top .search{display:none}
+}
+/* מסכי טלפון צרים */
+@media(max-width:560px){
+  .shell{padding:8px;gap:8px}
+  .main{padding:2px 0 44px}
+  .head h2{font-size:19px}.head h2::after{height:3px;width:34px;margin-top:6px}
+  .head .sub{font-size:12.5px}
+  .card{padding:15px;border-radius:16px}
+  .card .ch{margin-bottom:14px;padding-bottom:12px}
+  .stats,.kgrid,.grid{grid-template-columns:minmax(0,1fr)!important;gap:10px}
+  .stat{padding:15px}.kp{padding:14px}.kp .kv{font-size:26px}
+  .btn{padding:10px 14px;font-size:13.5px}.btn.sm{padding:8px 12px;font-size:12.5px}
+  .row{padding:11px 10px;gap:10px}
+  .vt-tabs{padding:5px;gap:4px}.vt-tabs button{padding:9px 13px;font-size:13px}
+  .top{margin:-6px -2px 12px;padding:9px 10px}
+  .top .crumb{font-size:14px}
+  .toast{left:12px;right:12px;transform:none;text-align:center}
 }
 .menu-btn{display:none;width:44px;height:44px;border-radius:13px;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--txt)}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;backdrop-filter:blur(2px)}
@@ -223,7 +248,7 @@ html[data-dense=1] .card{padding:16px}html[data-dense=1] .head{margin-bottom:14p
 .shell.mini{grid-template-columns:84px 1fr}
 .shell.mini .brand div:last-child,.shell.mini .nav .lbl,.shell.mini .nav .sec,.shell.mini .nav .badge,.shell.mini .side .foot .t,.shell.mini .livebox .t{display:none}
 .shell.mini .nav button{justify-content:center;padding:12px}
-.nav .sec{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted2);padding:14px 13px 6px;text-transform:uppercase}
+.nav .sec{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted2);padding:10px 13px 4px;text-transform:uppercase}
 .livebox{display:flex;align-items:center;gap:10px;padding:12px 13px;border-radius:14px;background:var(--panel2);margin-top:8px;font-size:13px}
 .livebox b{font-size:20px;font-weight:800}
 .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:10px 12px;margin:-8px -10px 14px;border-radius:18px;
@@ -1151,6 +1176,81 @@ function Calls({ api }) {
 }
 
 /* ============================ מתקשרים ============================ */
+function ProfileEditor({ phone, data, api, notify, onChange }) {
+  const d = data || {};
+  const [busy, setBusy] = useState('');
+  const [age, setAge] = useState(d.age || '');
+  const [city, setCity] = useState(d.city || '');
+  const [notes, setNotes] = useState(d.notes || '');
+  const [newInt, setNewInt] = useState('');
+  useEffect(() => { setAge(d.age || ''); setCity(d.city || ''); setNotes(d.notes || ''); }, [phone]);
+  const save = async (patch, tag = 'x') => {
+    setBusy(tag);
+    try { const r = await api('profiles/set', { method: 'POST', body: { phone, ...patch } }); onChange?.(r.profile || {}); notify('נשמר'); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy('');
+  };
+  const interests = d.interests || [];
+  const inp = { padding: '9px 11px', borderRadius: 10, border: '1px solid var(--bd)', background: 'var(--panel2)', color: 'var(--txt)', fontSize: 14 };
+  return (
+    <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 12, background: 'var(--panel2)' }}>
+      <h4 style={{ margin: '0 0 10px' }}>🧩 פרופיל <span className="mt" style={{ fontWeight: 400 }}>· נלמד אוטומטית, ואפשר לערוך ידנית</span></h4>
+      {/* מגדר */}
+      <div style={{ marginBottom: 10 }}>
+        <div className="mt" style={{ marginBottom: 5 }}>מגדר</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {[['m', 'זכר'], ['f', 'נקבה'], ['', 'ללא']].map(([g, lbl]) => (
+            <button key={g} className={'btn sm' + ((d.gender || '') === g ? '' : ' ghost')} disabled={busy === 'g'}
+              onClick={() => save({ gender: g || null }, 'g')}>{lbl}</button>
+          ))}
+        </div>
+      </div>
+      {/* גיל + עיר */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <div style={{ flex: '1 1 130px' }}>
+          <div className="mt" style={{ marginBottom: 5 }}>גיל</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input style={{ ...inp, width: '100%' }} value={age} onChange={(e) => setAge(e.target.value)} placeholder="גיל או טווח" />
+            <button className="btn ghost sm" disabled={busy === 'age'} onClick={() => save({ age: age || null }, 'age')}>שמור</button>
+          </div>
+        </div>
+        <div style={{ flex: '1 1 130px' }}>
+          <div className="mt" style={{ marginBottom: 5 }}>עיר</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input style={{ ...inp, width: '100%' }} value={city} onChange={(e) => setCity(e.target.value)} placeholder="עיר מגורים" />
+            <button className="btn ghost sm" disabled={busy === 'city'} onClick={() => save({ city: city || null }, 'city')}>שמור</button>
+          </div>
+        </div>
+      </div>
+      {/* קטגוריות / תחומי עניין */}
+      <div style={{ marginBottom: 10 }}>
+        <div className="mt" style={{ marginBottom: 5 }}>קטגוריות / תחומי עניין</div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+          {interests.length ? interests.map((it, i) => (
+            <span key={i} className="tag ok" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>{it}
+              <button onClick={() => save({ removeInterest: it }, 'ri')} title="הסר"
+                style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer', fontSize: 15, lineHeight: 1, padding: 0 }}>×</button>
+            </span>
+          )) : <span className="mt">אין עדיין</span>}
+        </div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input style={{ ...inp, flex: 1 }} value={newInt} onChange={(e) => setNewInt(e.target.value)} placeholder="הוסף קטגוריה"
+            onKeyDown={(e) => { if (e.key === 'Enter' && newInt.trim()) { save({ addInterest: newInt.trim() }, 'ai'); setNewInt(''); } }} />
+          <button className="btn sm" disabled={busy === 'ai' || !newInt.trim()} onClick={() => { save({ addInterest: newInt.trim() }, 'ai'); setNewInt(''); }}>הוסף</button>
+        </div>
+      </div>
+      {/* הערה */}
+      <div>
+        <div className="mt" style={{ marginBottom: 5 }}>הערה</div>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <input style={{ ...inp, flex: 1 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="הערה כללית" />
+          <button className="btn ghost sm" disabled={busy === 'notes'} onClick={() => save({ notes: notes || null }, 'notes')}>שמור</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Callers({ api, notify }) {
   const [d, reload, err] = useLoad(() => api('callers'), [api]);
   const save = async (phone, fields) => {
@@ -1697,13 +1797,104 @@ function Systems({ api, notify }) {
   );
 }
 
+function ProfileStats({ api, notify }) {
+  const [gender, setGender] = useState('');
+  const [ageMin, setAgeMin] = useState('');
+  const [ageMax, setAgeMax] = useState('');
+  const [interest, setInterest] = useState('');
+  const qs = `gender=${gender}&ageMin=${ageMin}&ageMax=${ageMax}&interest=${encodeURIComponent(interest)}`;
+  const [d, reload, err] = useLoad(() => api(`profiles/stats?${qs}`), [api, qs]);
+  const inp = { padding: '8px 10px', borderRadius: 9, border: '1px solid var(--bd)', background: 'var(--panel2)', color: 'var(--txt)', fontSize: 14, width: 70 };
+  const gName = (g) => (g === 'm' ? 'זכר' : g === 'f' ? 'נקבה' : 'לא ידוע');
+  const ages = d?.ages || {};
+  const maxAge = Math.max(1, ...Object.values(ages));
+  const gTotal = d ? (d.gender.m + d.gender.f + d.gender.none) : 0;
+  const clearF = () => { setGender(''); setAgeMin(''); setAgeMax(''); setInterest(''); };
+  const filtered = gender || ageMin || ageMax || interest;
+  return (
+    <>
+      <Head title="גיל ומגדר" sub="פילוח המאזינים לפי מה שבוטי למד. אפשר לסנן לפי גיל, מגדר, או שניהם" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
+      {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (<>
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16, marginBottom: 16 }}>
+          <div className="card glass">
+            <div className="ch"><div><h3>מגדר</h3><p className="mt">מתוך {d.total} פרופילים</p></div></div>
+            {[['m', d.gender.m], ['f', d.gender.f], ['none', d.gender.none]].map(([g, c]) => (
+              <div key={g} onClick={() => setGender(g === 'none' ? '' : (gender === g ? '' : g))} style={{ marginBottom: 8, cursor: g === 'none' ? 'default' : 'pointer' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 3 }}>
+                  <b>{g === 'none' ? 'לא ידוע' : gName(g)}</b><span className="mt">{c}{gTotal ? ` · ${Math.round((c / gTotal) * 100)}%` : ''}</span></div>
+                <div className="meter"><i style={{ width: `${gTotal ? (c / gTotal) * 100 : 0}%` }} /></div>
+              </div>
+            ))}
+          </div>
+          <div className="card glass">
+            <div className="ch"><div><h3>קבוצות גיל</h3><p className="mt">לחיצה מסננת את הרשימה</p></div></div>
+            {Object.entries(ages).map(([label, c]) => (
+              <div key={label} onClick={() => { const b = AGE_RANGES[label]; if (b) { setAgeMin(b[0]); setAgeMax(b[1]); } }} style={{ marginBottom: 7, cursor: AGE_RANGES[label] ? 'pointer' : 'default' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 3 }}><b>{label}</b><span className="mt">{c}</span></div>
+                <div className="meter"><i style={{ width: `${(c / maxAge) * 100}%` }} /></div>
+              </div>
+            ))}
+          </div>
+        </div>
+        {/* סינון */}
+        <div className="card glass" style={{ marginBottom: 16 }}>
+          <div className="ch"><div><h3>סינון</h3></div>{filtered && <button className="btn ghost sm" onClick={clearF}>נקה</button>}</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 5 }}>
+              {[['', 'הכל'], ['m', 'זכר'], ['f', 'נקבה']].map(([g, l]) => (
+                <button key={g} className={'btn sm' + (gender === g ? '' : ' ghost')} onClick={() => setGender(g)}>{l}</button>
+              ))}
+            </div>
+            <span className="mt">גיל מ־</span>
+            <input style={inp} value={ageMin} onChange={(e) => setAgeMin(e.target.value.replace(/\D/g, ''))} placeholder="0" />
+            <span className="mt">עד</span>
+            <input style={inp} value={ageMax} onChange={(e) => setAgeMax(e.target.value.replace(/\D/g, ''))} placeholder="120" />
+            {interest && <span className="tag ok" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>{interest}<button onClick={() => setInterest('')} style={{ border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer' }}>×</button></span>}
+          </div>
+        </div>
+        {/* קטגוריות פופולריות */}
+        {(d.interests || []).length > 0 && (
+          <div className="card glass" style={{ marginBottom: 16 }}>
+            <div className="ch"><div><h3>קטגוריות נפוצות</h3><p className="mt">לחיצה מסננת לפי קטגוריה</p></div></div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {d.interests.map((it) => (
+                <button key={it.name} className={'tag' + (interest === it.name ? ' ok' : '')} style={{ cursor: 'pointer', border: 'none' }}
+                  onClick={() => setInterest(interest === it.name ? '' : it.name)}>{it.name} · {it.n}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {/* רשימת תוצאות */}
+        <div className="card glass">
+          <div className="ch"><div><h3>{filtered ? 'תוצאות הסינון' : 'כל המאזינים'} <span className="mt">· {d.list.length}</span></h3></div></div>
+          {!d.list.length ? <Empty icon="👤" text="לא נמצאו מאזינים" /> : d.list.map((u) => (
+            <div key={u.phone} className="row" style={{ alignItems: 'center' }}>
+              <div style={{ flex: 1 }}>
+                <div className="nm">{u.name || fmtPhone(u.phone)}</div>
+                <div className="mt" style={{ fontSize: 12.5 }}>
+                  {fmtPhone(u.phone)}
+                  {u.gender ? ' · ' + gName(u.gender) : ''}
+                  {u.age ? ' · גיל ' + u.age : ''}
+                  {u.city ? ' · ' + u.city : ''}
+                  {(u.interests || []).length ? ' · ' + u.interests.slice(0, 4).join(', ') : ''}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </>)}
+    </>
+  );
+}
+const AGE_RANGES = { 'עד 12': ['0', '12'], '13-17': ['13', '17'], '18-25': ['18', '25'], '26-40': ['26', '40'], '41-60': ['41', '60'], '60+': ['61', '120'] };
+
 /* ============================ בוט AI: משתמשים + הגדרות ============================ */
 function BotTab(props) {
   const [sub, setSub] = useState('users');
   return (
     <>
-      <div className="vt-tabs">{[['users', 'משתמשים'], ['inbox', '📨 הודעות להנהלה'], ['reminders', '⏰ תזכורות'], ['blocked', '🚫 הודעות חסומות'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
-      {sub === 'users' ? <BotUsers {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'reminders' ? <Reminders {...props} /> : sub === 'blocked' ? <Blocked {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
+      <div className="vt-tabs">{[['users', 'משתמשים'], ['stats', '📊 גיל ומגדר'], ['inbox', '📨 הודעות להנהלה'], ['reminders', '⏰ תזכורות'], ['blocked', '🚫 הודעות חסומות'], ['notices', '📣 הודעות והתערבויות'], ['refs', '🤝 חבר מביא חבר'], ['settings', 'הגדרות']].map(([k, l]) => <button key={k} className={sub === k ? 'on' : ''} onClick={() => setSub(k)}>{l}</button>)}</div>
+      {sub === 'users' ? <BotUsers {...props} /> : sub === 'stats' ? <ProfileStats {...props} /> : sub === 'inbox' ? <Inbox {...props} setSub={setSub} /> : sub === 'reminders' ? <Reminders {...props} /> : sub === 'blocked' ? <Blocked {...props} /> : sub === 'notices' ? <Notices {...props} /> : sub === 'refs' ? <Referrals {...props} /> : <BotSettings {...props} />}
     </>
   );
 }
@@ -2246,17 +2437,8 @@ function BotUsers({ api, notify }) {
                   </div>
                 )}
               </div>
-              {prof.profileData && (prof.profileData.city || prof.profileData.age || prof.profileData.gender || prof.profileData.interests?.length || prof.profileData.notes) && (
-                <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 12, background: 'var(--panel2)' }}>
-                  <h4 style={{ margin: '0 0 8px' }}>🧩 פרופיל <span className="mt" style={{ fontWeight: 400 }}>· נלמד אוטומטית מהשיחות</span></h4>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 13 }}>
-                    {prof.profileData.city && <span className="tag">עיר: {prof.profileData.city}</span>}
-                    {prof.profileData.age && <span className="tag">גיל: {prof.profileData.age}</span>}
-                    {prof.profileData.gender && <span className="tag">{prof.profileData.gender === 'm' ? 'זכר' : prof.profileData.gender === 'f' ? 'נקבה' : prof.profileData.gender}</span>}
-                    {(prof.profileData.interests || []).map((it, i) => <span key={i} className="tag ok">{it}</span>)}
-                  </div>
-                  {prof.profileData.notes && <div className="mt" style={{ fontSize: 12.5, marginTop: 8 }}>{prof.profileData.notes}</div>}
-                </div>)}
+              <ProfileEditor phone={sel} data={prof.profileData || {}} api={api} notify={notify}
+                onChange={(pd) => setProf((p) => ({ ...p, profileData: pd }))} />
               {(prof.names || []).length > 0 && (
                 <div style={{ marginTop: 14 }}>
                   <h4 style={{ margin: '6px 0 8px' }}>📝 היסטוריית שמות <span className="mt">· {prof.names.length}</span></h4>
