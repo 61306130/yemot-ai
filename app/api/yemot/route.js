@@ -131,9 +131,10 @@ async function consentGate(p, callId, phone) {
     return reply(digitsRead([await V(intro + CONSENT_PROMPT)], next, { min: 1, max: 1, secWait: 20 }));
   }
   if (input === '2') {
-    // אושר ונשמר. משמיעים הודעת אישור, ואז מחזירים לקו - needsConsent כבר false, אז ממשיכים רגיל.
+    // אושר ונשמר. מחזירים null - כך הזרימה ממשיכה ישר פנימה לבוטי (כניסה רגילה n===0),
+    // במקום להחזיר לתפריט הראשי. הודעת האישור מוקראת בפתיח הבא.
     await recordConsent(phone, TERMS_VERSION).catch(() => {});
-    return reply(`id_list_message=${await V(CONSENT_DONE)}&go_to_folder=/`);
+    return null;
   }
   if (input === '1') {
     // השמעת הפרטים המלאים (מדיניות פרטיות + תקנון) מתוך הקלטות קבועות שהוכנו מראש (קטעים קצרים במטמון),
@@ -505,6 +506,8 @@ async function handle(request, { mode = '' } = {}) {
   // כניסה לשלוחה: זיהוי המתקשר, הודעת פתיחה ובקשת הקלטה ראשונה
   if (n === 0) {
     const cfg = await getSettings().catch(() => ({}));
+    // הרגע אושרו התנאים (הגענו לכאן אחרי אישור בשער) - מקדימים הודעת אישור קצרה לפתיח
+    const okPrefix = Object.keys(p).some((k) => /^cs\d+$/.test(k)) ? 'אישורכם נקלט ונשמר. ' : '';
     let greeting = cfg['bot.greeting'] || 'שלום, כאן בוטי העוזר החכם! שאלו אותי כל שאלה אחרי הצליל, ובסיום הקישו סולמית.';
     let nudge = '';
     if (hasDb) {
@@ -567,6 +570,8 @@ async function handle(request, { mode = '' } = {}) {
       }
       // דחיפת ותיקים לפתוח מספר אישי - לפני הברכה
       if (nudge) greeting = `${nudge} ${greeting}`;
+      // אישור התנאים שהרגע התקבל - הכי קודם
+      if (okPrefix) greeting = okPrefix + greeting;
       // הודעה אישית מההנהלה - תישמר בנפרד ותושמע כהודעה שלא ניתן לדלג עליה בסולמית
       const { managementMessages } = await import('../../../lib/notices.js');
       mgmt = await managementMessages(phone).catch(() => '');
