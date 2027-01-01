@@ -1,4 +1,4 @@
-// API ציבורי לחיבור מערכת לבוטי דרך האתר (chetphone.site).
+// API ציבורי לחיבור מערכת לבוטי דרך האתר (chatphone.site).
 // המשתמש מזין את מספר המערכת והסיסמה שלו בימות, ובוחר: הקמה מלאה, או שילוב מודול בשלוחה.
 import { checkLogin, provisionSystem, embedModule, SERVICES, CONNECT_DOMAIN } from '../../../lib/systems.js';
 import { speakToPath } from '../../../lib/voice.js';

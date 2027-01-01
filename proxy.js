@@ -28,8 +28,8 @@ export function proxy(req) {
     return notFound();
   }
 
-  // דומיין החיבור (chetphone.site): עמוד ציבורי לחיבור מערכת לבוטי
-  const connectHost = String(process.env.CONNECT_HOST || 'chetphone.site').toLowerCase();
+  // דומיין החיבור (chatphone.site): עמוד ציבורי לחיבור מערכת לבוטי
+  const connectHost = String(process.env.CONNECT_HOST || 'chatphone.site').toLowerCase();
   if (host === connectHost || host === 'www.' + connectHost) {
     if (p.startsWith('/api/')) return NextResponse.next(); // /api/connect ושאר ה-API
     if (p === '/connect' || p.startsWith('/connect/')) return NextResponse.next();
