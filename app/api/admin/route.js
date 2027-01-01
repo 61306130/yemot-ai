@@ -356,6 +356,11 @@ async function handle(request, ctx, internal = false) {
         interest: u.searchParams.get('interest') || null,
       }));
     }
+    // ייצוא: מי שמתקשר רק דרך קו מסוים (main או מספר מערכת)
+    if (path === 'callers/by-line' && method === 'GET') {
+      const { callersByLine } = await import('../../../lib/admin.js');
+      return json({ callers: await callersByLine(new URL(request.url).searchParams.get('line') || 'main') });
+    }
     if (path === 'callers' && method === 'GET') return json({ callers: await listCallers() });
     if (path === 'callers' && method === 'POST') {
       const { phone, ...fields } = await body(request);

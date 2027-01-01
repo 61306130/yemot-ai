@@ -2492,6 +2492,55 @@ function LimitBox({ prof, onSave }) {
   );
 }
 
+function ExportByLine({ api, notify }) {
+  const [sysL] = useLoad(() => api('systems'), [api]);
+  const [line, setLine] = useState('main');
+  const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const lineName = line === 'main' ? 'הקו הראשי' : `מערכת ${line}`;
+  const load = async () => {
+    setBusy(true);
+    try { const r = await api(`callers/by-line?line=${encodeURIComponent(line)}`); setRows(r.callers || []); }
+    catch (e) { notify(e.message, 'err'); }
+    setBusy(false);
+  };
+  const csv = () => {
+    if (!rows?.length) return;
+    const head = 'טלפון,שם,שיחות,שיחה אחרונה\n';
+    const body = rows.map((r) => `${r.phone},"${(r.name || '').replace(/"/g, '""')}",${r.calls},${r.last_call ? new Date(r.last_call).toLocaleDateString('he-IL') : ''}`).join('\n');
+    const blob = new Blob(['\ufeff' + head + body], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `מאזינים-${line}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const copyPhones = async () => { try { await navigator.clipboard.writeText((rows || []).map((r) => r.phone).join('\n')); notify(`${rows.length} מספרים הועתקו`); } catch { notify('לא הצלחתי להעתיק', 'err'); } };
+  return (
+    <div className="card glass" style={{ marginBottom: 16 }}>
+      <div className="ch"><div><h3>📤 ייצוא לפי קו</h3><p className="mt">מי שמתקשר רק דרך קו מסוים, ואף פעם לא דרך קו אחר</p></div></div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select className="inp" style={{ width: 'auto' }} value={line} onChange={(e) => { setLine(e.target.value); setRows(null); }}>
+          <option value="main">הקו הראשי</option>
+          {(sysL?.systems || []).map((s) => <option key={s.did} value={s.did}>{s.did} · {s.owner_name || 'ללא שם'}</option>)}
+        </select>
+        <button className="btn sm" disabled={busy} onClick={load}>{busy ? <span className="spin" /> : 'הצג רשימה'}</button>
+        {rows && (<>
+          <span className="mt">{rows.length} מאזינים ב{lineName}</span>
+          <button className="btn ghost sm" disabled={!rows.length} onClick={csv}>ייצוא CSV</button>
+          <button className="btn ghost sm" disabled={!rows.length} onClick={copyPhones}>העתק מספרים</button>
+        </>)}
+      </div>
+      {rows && rows.length > 0 && (
+        <div style={{ marginTop: 10, maxHeight: 240, overflow: 'auto', margin: '10px -6px 0', padding: '0 6px' }}>
+          {rows.slice(0, 200).map((r, i) => (
+            <div key={i} className="row" style={{ padding: '8px 10px' }}>
+              <div style={{ flex: 1 }}><div className="nm">{r.name || fmtPhone(r.phone)}</div><div className="mt" style={{ fontSize: 12 }}>{fmtPhone(r.phone)} · {r.calls} שיחות</div></div>
+            </div>
+          ))}
+          {rows.length > 200 && <div className="mt" style={{ padding: 8, fontSize: 12.5 }}>מוצגים 200 הראשונים · הייצוא והעתקה כוללים את כל {rows.length}</div>}
+        </div>)}
+    </div>
+  );
+}
+
 function BotUsers({ api, notify }) {
   // חיפוש שהגיע מפלטת הפקודות (Ctrl+K)
   const [q, setQ] = useState(() => { try { const x = sessionStorage.getItem('bot_q') || ''; sessionStorage.removeItem('bot_q'); return x; } catch { return ''; } });
@@ -2533,6 +2582,7 @@ function BotUsers({ api, notify }) {
   return (
     <>
       <Head title="משתמשי הבוט" sub="שלוחה 1 · חיפוש לפי שם או מספר טלפון" />
+      <ExportByLine api={api} notify={notify} />
       <div className="ugrid">
         <div className="card glass udetail" style={{ order: 2 }}>
           {sel && prof === null ? <Loading /> : !sel ? <Empty icon="🔎" text="בחרו משתמש מהרשימה כדי לראות את הנתונים שלו" /> : !c ? <Empty text="המשתמש לא נמצא" /> : (
