@@ -28,6 +28,15 @@ export function proxy(req) {
     return notFound();
   }
 
+  // דומיין החיבור (chetphone.site): עמוד ציבורי לחיבור מערכת לבוטי
+  const connectHost = String(process.env.CONNECT_HOST || 'chetphone.site').toLowerCase();
+  if (host === connectHost || host === 'www.' + connectHost) {
+    if (p.startsWith('/api/')) return NextResponse.next(); // /api/connect ושאר ה-API
+    if (p === '/connect' || p.startsWith('/connect/')) return NextResponse.next();
+    const url = req.nextUrl.clone(); url.pathname = '/connect'; // כל שאר הנתיבים -> עמוד החיבור
+    return NextResponse.rewrite(url);
+  }
+
   // ה-API של אתר הניהול - רק מהדומיין של הניהול
   if (p === '/api/admin' || p.startsWith('/api/admin/')) return secret && !onAdminHost ? notFound() : NextResponse.next();
   if (p.startsWith('/api/')) return NextResponse.next();
