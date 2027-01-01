@@ -586,6 +586,7 @@ const TABS = [
   ['transit', 'תחבורה', I.route, 'שירותים'],
   ['voting', 'הצבעה', I.vote, 'שירותים'],
   ['songs', 'קו השירים', I.music || I.mic, 'שירותים'],
+  ['tz', 'צינתוקים', I.bell || I.mic, 'שירותים'],
   ['systems', 'מערכות', I.server, 'תשתית'],
   ['system', 'בריאות המערכת', I.pulse, 'תשתית'],
 ];
@@ -601,6 +602,60 @@ function usePrefs() {
     try { localStorage.setItem('ui_prefs', JSON.stringify(p)); } catch {}
   }, [p]);
   return [p, (patch) => setP((o) => ({ ...o, ...patch }))];
+}
+
+function TzTab({ api, notify }) {
+  const [d, reload, err] = useLoad(() => api('tz/list'), [api]);
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState('');
+  const reminders = d?.reminders || [];
+  const registered = d?.registered || [];
+  const when = (at, daily) => { try { const t = new Date(at); return (daily ? 'כל יום ' : '') + t.toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return '—'; } };
+  const send = async () => {
+    const ph = phone.replace(/\D/g, ''); if (!ph) return notify('הזן מספר', 'err');
+    setBusy('send');
+    try { await api('tz/send', { method: 'POST', body: { phone: ph } }); notify('הצינתוק נשלח'); setPhone(''); } catch (e) { notify(e.message, 'err'); }
+    setBusy('');
+  };
+  const cancel = async (id) => { if (!confirm('לבטל את התזכורת?')) return; try { await api('tz/cancel', { method: 'POST', body: { id } }); notify('בוטל'); reload(); } catch (e) { notify(e.message, 'err'); } };
+  return (
+    <>
+      <Head title="צינתוקים ותזכורות" sub="מי ביקש צינתוק, מי רשום, והפעלה ידנית" right={<button className="btn ghost sm" onClick={reload}>רענון</button>} />
+      {err ? <div className="card glass"><Empty text={err} /></div> : !d ? <Loading /> : (<>
+        <div className="kgrid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))' }}>
+          <div className="kp glass"><div className="kh">תזכורות פעילות</div><div className="kv"><CountUp v={reminders.length} /></div></div>
+          <div className="kp glass"><div className="kh">רשומים לצינתוקים</div><div className="kv"><CountUp v={registered.length} /></div></div>
+        </div>
+        <div className="card glass" style={{ marginTop: 16 }}>
+          <div className="ch"><div><h3>הפעלת צינתוק ידנית</h3><p className="mt">שולח צינתוק עכשיו למספר שכבר רשום לצינתוקים</p></div></div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input dir="ltr" placeholder="0501234567" value={phone} onChange={(e) => setPhone(e.target.value)} style={{ flex: '1 1 180px', padding: 11, borderRadius: 10, border: '1px solid var(--bd)', background: 'var(--panel2)', color: 'var(--txt)' }} />
+            <button className="btn" disabled={busy === 'send'} onClick={send}>{busy === 'send' ? <span className="spin" /> : 'שלח צינתוק'}</button>
+          </div>
+        </div>
+        <div className="card glass" style={{ marginTop: 16 }}>
+          <div className="ch"><div><h3>בקשות צינתוק / תזכורות ({reminders.length})</h3></div></div>
+          {!reminders.length ? <Empty text="אין תזכורות פעילות" /> : reminders.map((r) => (
+            <div key={r.id} className="row" style={{ alignItems: 'center' }}>
+              <div style={{ flex: 1 }}><div className="nm">{r.name || fmtPhone(r.phone)} · <span className="mt">{when(r.at, r.daily)}</span></div>
+                <div className="mt">{r.text || 'צינתוק'}{r.daily ? ' · חוזר כל יום' : ''}</div></div>
+              <button className="btn ghost sm" onClick={() => cancel(r.id)}>ביטול</button>
+            </div>
+          ))}
+        </div>
+        <div className="card glass" style={{ marginTop: 16 }}>
+          <div className="ch"><div><h3>רשומים לצינתוקים ({registered.length})</h3><p className="mt">מי שאישר לקבל צינתוקים מבוטי</p></div></div>
+          {!registered.length ? <Empty text="אין רשומים עדיין" /> : registered.map((r, i) => (
+            <div key={i} className="row" style={{ alignItems: 'center' }}>
+              <div style={{ flex: 1 }}><div className="nm">{r.name || fmtPhone(r.phone)}</div>
+                <div className="mt">{fmtPhone(r.phone)}{r.sys ? ` · מערכת ${r.sys}` : ''} · נרשם {when(r.created_at)}</div></div>
+              <button className="btn ghost sm" onClick={() => { setPhone(r.phone); setTimeout(send, 50); }}>שלח צינתוק</button>
+            </div>
+          ))}
+        </div>
+      </>)}
+    </>
+  );
 }
 
 function Dash({ onLogout, readOnly = false }) {
@@ -632,7 +687,7 @@ function Dash({ onLogout, readOnly = false }) {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const go = (id) => { setTab(id); setOpen(false); setPal(false); try { document.querySelector('.main')?.scrollTo({ top: 0, behavior: 'smooth' }); } catch {} };
-  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, songs: SongsLine, system: System }[tab];
+  const Section = { overview: Overview, bot: BotTab, systems: SystemsTab, news: NewsTab, podcast: Podcast, transit: Transit, voting: Voting, songs: SongsLine, tz: TzTab, system: System }[tab];
   const cur = TABS.find((t) => t[0] === tab);
   const errN = pulseD?.kpi?.errors24h || 0;
   const live = pulseD?.kpi?.live || 0;

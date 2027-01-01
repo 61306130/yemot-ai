@@ -275,6 +275,22 @@ async function handle(request, ctx, internal = false) {
       const b = await body(request);
       return json(await setSystemKind(String(b.did), String(b.kind)));
     }
+    // צינתוקים/תזכורות: רשימת כל הבקשות + הרשומים
+    if (path === 'tz/list' && method === 'GET') {
+      const { allActive, listRegistered } = await import('../../../lib/reminders.js');
+      const [reminders, registered] = await Promise.all([allActive().catch(() => []), listRegistered().catch(() => [])]);
+      return json({ reminders, registered });
+    }
+    // ביטול תזכורת
+    if (path === 'tz/cancel' && method === 'POST') {
+      const { cancelById } = await import('../../../lib/reminders.js');
+      return json({ ok: (await cancelById((await body(request)).id)) > 0 });
+    }
+    // הפעלת צינתוק ידנית למספר
+    if (path === 'tz/send' && method === 'POST') {
+      const { sendManual } = await import('../../../lib/reminders.js');
+      return json(await sendManual(String((await body(request)).phone || '')));
+    }
     if (path === 'users' && method === 'GET') {
       const u = new URL(request.url);
       const phone = u.searchParams.get('phone');
