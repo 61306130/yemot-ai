@@ -2662,7 +2662,7 @@ function BotUsers({ api, notify }) {
             <span style={{ position: 'absolute', insetInlineStart: 13, top: 12, color: 'var(--muted)' }}><Icon d={I.search} s={18} /></span>
           </div>
           <div className="vt-chips" style={{ marginBottom: 10 }}>
-            {[['all', 'כולם'], ['today', 'פעילים היום'], ['new', 'חדשים'], ['named', 'עם שם'], ['admins', 'מנהלים'], ['nofilter', 'בלי סינון'], ['blocked', 'מושבתים']].map(([k, l]) => (
+            {[['all', 'כולם'], ['today', 'פעילים היום'], ['new', 'חדשים'], ['named', 'עם שם'], ['mainonly', 'רק קו ראשי'], ['admins', 'מנהלים'], ['nofilter', 'בלי סינון'], ['blocked', 'מושבתים']].map(([k, l]) => (
               <button key={k} className={filt === k ? 'on' : ''} onClick={() => setFilt(k)}>{l}{counts[k] !== undefined && <span style={{ opacity: 0.6, marginInlineStart: 5 }}>{counts[k]}</span>}</button>))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, color: 'var(--muted)', fontSize: 12.5 }}>
