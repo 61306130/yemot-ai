@@ -84,28 +84,30 @@ launch() { # $1 shape  $2 image  $3 shape-config(json|"")
   oci compute instance launch "${args[@]}" 2>/tmp/boti_err
 }
 
-handle_err() { # מחזיר 0 אם צריך רק לנסות שוב
+PAUSE=90   # המתנה בסיסית בין ניסיונות (שניות)
+handle_err() { # קובע כמה להמתין לפי סוג השגיאה ומחזיר את זמן ההמתנה ב-WAIT
+  WAIT=$PAUSE
   if grep -qi "capacity" /tmp/boti_err; then echo "   אין מלאי כרגע"; return 0; fi
-  if grep -qiE "TooManyRequests|429|Too many" /tmp/boti_err; then echo "   יותר מדי בקשות — ממתין"; sleep 120; return 0; fi
+  if grep -qiE "TooManyRequests|429|Too many|Rate" /tmp/boti_err; then echo "   יותר מדי בקשות — מאט"; WAIT=200; return 0; fi
   echo "   שגיאה:"; head -c 400 /tmp/boti_err; echo; return 0
 }
 
 echo ""
-echo "==> מתחיל לולאת ניסיונות. כל מחזור מנסה A1 ואז Micro. לעצירה: Ctrl+C"
+echo "==> מתחיל לולאת ניסיונות (מחזור מנסה A1 ואז Micro, לאט כדי לא להיחסם)."
+echo "==> רץ ברקע — בטוח גם אם מתנתקים. לולאה עד שמתפנה שרת."
 n=0; INST=""
 while true; do
   n=$((n+1)); ts="$(date +%H:%M:%S)"
   if [ -n "${IMG_A1:-}" ] && [ "$IMG_A1" != "null" ]; then
     echo "[$n $ts] מנסה A1.Flex (1 OCPU / 6GB)..."
     if INST="$(launch VM.Standard.A1.Flex "$IMG_A1" '{"ocpus":1,"memoryInGBs":6}')"; then echo "  ✓ הצלחה A1!"; break; fi
-    handle_err
+    handle_err; sleep "$WAIT"
   fi
   if [ -n "${IMG_MICRO:-}" ] && [ "$IMG_MICRO" != "null" ]; then
     echo "[$n $ts] מנסה E2.1.Micro (1GB)..."
     if INST="$(launch VM.Standard.E2.1.Micro "$IMG_MICRO" '')"; then echo "  ✓ הצלחה Micro!"; break; fi
-    handle_err
+    handle_err; sleep "$WAIT"
   fi
-  sleep 60
 done
 
 IP="$(oci compute instance list-vnics --instance-id "$INST" --query 'data[0]."public-ip"' --raw-output)"
