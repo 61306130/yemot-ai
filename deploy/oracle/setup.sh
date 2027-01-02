@@ -104,9 +104,13 @@ ${TEST_DOMAIN} {
 EOF
 sudo systemctl restart caddy
 
-echo "==> חומת אש: פתיחת 80/443"
-sudo ufw allow 80/tcp  || true
-sudo ufw allow 443/tcp || true
+echo "==> חומת אש: פתיחת 80/443 (כולל iptables — תקלה נפוצה ב-Oracle!)"
+# Oracle Ubuntu חוסמת הכל חוץ מ-SSH ב-iptables. חייבים לפתוח 80/443 ידנית (בנוסף ל-Security List בקונסול).
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT || true
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT || true
+sudo netfilter-persistent save 2>/dev/null || (sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save) || true
+sudo ufw allow 80/tcp  2>/dev/null || true
+sudo ufw allow 443/tcp 2>/dev/null || true
 
 echo ""
 echo "============================================================"
