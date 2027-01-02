@@ -9,13 +9,14 @@
 set -euo pipefail
 
 # ---- הגדרות (אפשר לערוך, או להעביר כמשתני סביבה) ----
-APP_DIR="${APP_DIR:-/opt/boti-test}"
-DB_NAME="${DB_NAME:-boti_test}"
-DB_USER="${DB_USER:-boti}"
-DB_PASS="${DB_PASS:-$(openssl rand -hex 16)}"
+APP_DIR="${APP_DIR:-/opt/boti}"
 REPO="${REPO:-61306130/yemot-ai}"
-TEST_DOMAIN="${TEST_DOMAIN:?הגדר TEST_DOMAIN, למשל: export TEST_DOMAIN=test.example.com}"
 GITHUB_TOKEN="${GITHUB_TOKEN:?הגדר GITHUB_TOKEN עם הרשאת read לריפו הפרטי}"
+# מחרוזת החיבור למסד הקיים (Supabase). אם ריק - נשאיר ריק ב-.env וימלאו אחר כך.
+DATABASE_URL="${DATABASE_URL:-}"
+# דומיין אופציונלי: אם מוגדר -> Caddy + HTTPS. אם ריק -> מריצים על פורט 3000 (http) לבדיקת בסיס.
+TEST_DOMAIN="${TEST_DOMAIN:-}"
+PUBLIC_IP="$(curl -s ifconfig.me || echo '')"
 
 echo "==> עדכון חבילות והתקנות בסיס"
 sudo apt-get update -y
@@ -27,18 +28,16 @@ if ! command -v node >/dev/null || [ "$(node -v | cut -c2-3)" -lt 20 ]; then
   sudo apt-get install -y nodejs
 fi
 
-echo "==> Caddy (HTTPS אוטומטי, תעודת SSL חינם)"
-if ! command -v caddy >/dev/null; then
-  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-  sudo apt-get update -y && sudo apt-get install -y caddy
+if [ -n "$TEST_DOMAIN" ]; then
+  echo "==> Caddy (HTTPS אוטומטי) — כי הוגדר דומיין"
+  if ! command -v caddy >/dev/null; then
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+    sudo apt-get update -y && sudo apt-get install -y caddy
+  fi
+else
+  echo "==> בלי דומיין — מדלגים על Caddy (בסיס על פורט 3000, http)"
 fi
-
-echo "==> מסד נתונים Postgres מקומי (מבודד מהייצור)"
-sudo -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE USER ${DB_USER} WITH PASSWORD '${DB_PASS}';"
-sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1 || \
-  sudo -u postgres psql -c "CREATE DATABASE ${DB_NAME} OWNER ${DB_USER};"
 
 echo "==> שכפול הקוד אל ${APP_DIR}"
 sudo mkdir -p "$APP_DIR"
@@ -50,38 +49,40 @@ else
 fi
 cd "$APP_DIR"
 
-echo "==> קובץ סביבה (.env.local) — ממלאים את המפתחות ידנית אחרי ההרצה"
+echo "==> קובץ סביבה (.env.local)"
+BASE_URL="${TEST_DOMAIN:+https://$TEST_DOMAIN}"; BASE_URL="${BASE_URL:-http://${PUBLIC_IP}:3000}"
 if [ ! -f .env.local ]; then
   cat > .env.local <<EOF
-# --- מסד נתונים מקומי (מבודד) ---
-DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@localhost:5432/${DB_NAME}
+# --- מסד הנתונים הקיים (Supabase) — כל הנתונים נשארים! ---
+DATABASE_URL=${DATABASE_URL}
 # --- כתובת השרת הזה ---
-PUBLIC_BASE_URL=https://${TEST_DOMAIN}
-PROXY_ORIGIN=https://${TEST_DOMAIN}
+PUBLIC_BASE_URL=${BASE_URL}
+PROXY_ORIGIN=${BASE_URL}
 # --- מפתחות AI (חינמיים) — למלא! ---
 GROQ_API_KEY=
 GEMINI_API_KEY=
-# --- טוקן ימות של הקו הראשי (להעלאת קבצי קול). אותו טוקן, תיקיית קול משותפת ---
+# --- טוקן ימות של הקו הראשי (להעלאת קבצי קול) ---
 YEMOT_TOKEN=
-# --- סוד פנימי כלשהו ---
+# --- סוד פנימי ---
 PROXY_SECRET=$(openssl rand -hex 16)
-# --- אתר הניהול (אופציונלי בניסוי) ---
+# --- אתר ניהול ---
 ADMIN_PASSWORD=$(openssl rand -hex 8)
 ADMIN_PATH=admin
-# כיבוי חיבור Cloudflare בניסוי (לא צריך worker לשרת בדיקה אחד)
 EOF
-  echo "   נוצר .env.local — ערוך אותו ומלא GROQ_API_KEY / GEMINI_API_KEY / YEMOT_TOKEN"
+  echo "   נוצר .env.local"
+else
+  echo "   .env.local כבר קיים — לא דורסים. עדכן ידנית אם צריך."
 fi
 
 echo "==> התקנה ובנייה"
 npm ci
 npm run build
 
-echo "==> שירות systemd שירוץ תמיד (boti-test)"
-sudo tee /etc/systemd/system/boti-test.service >/dev/null <<EOF
+echo "==> שירות systemd שירוץ תמיד (boti)"
+sudo tee /etc/systemd/system/boti.service >/dev/null <<EOF
 [Unit]
-Description=Boti test (Oracle)
-After=network.target postgresql.service
+Description=Boti (Oracle)
+After=network.target
 [Service]
 WorkingDirectory=${APP_DIR}
 ExecStart=$(command -v npm) start
@@ -94,29 +95,29 @@ User=${USER}
 WantedBy=multi-user.target
 EOF
 sudo systemctl daemon-reload
-sudo systemctl enable boti-test
+sudo systemctl enable boti
+sudo systemctl restart boti
 
-echo "==> Caddy: הפניה מ-${TEST_DOMAIN} אל הפורט המקומי (כולל HTTPS אוטומטי)"
-sudo tee /etc/caddy/Caddyfile >/dev/null <<EOF
+echo "==> חומת אש (iptables — תקלה נפוצה ב-Oracle!)"
+# Oracle Ubuntu חוסמת הכל חוץ מ-SSH. פותחים את הפורטים הדרושים.
+for p in 80 443 3000; do sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport $p -j ACCEPT 2>/dev/null || true; done
+sudo netfilter-persistent save 2>/dev/null || (sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save) || true
+for p in 80 443 3000; do sudo ufw allow $p/tcp 2>/dev/null || true; done
+
+if [ -n "$TEST_DOMAIN" ]; then
+  echo "==> Caddy: ${TEST_DOMAIN} -> localhost:3000 (HTTPS אוטומטי)"
+  sudo tee /etc/caddy/Caddyfile >/dev/null <<EOF
 ${TEST_DOMAIN} {
   reverse_proxy localhost:3000
 }
 EOF
-sudo systemctl restart caddy
-
-echo "==> חומת אש: פתיחת 80/443 (כולל iptables — תקלה נפוצה ב-Oracle!)"
-# Oracle Ubuntu חוסמת הכל חוץ מ-SSH ב-iptables. חייבים לפתוח 80/443 ידנית (בנוסף ל-Security List בקונסול).
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT || true
-sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT || true
-sudo netfilter-persistent save 2>/dev/null || (sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save) || true
-sudo ufw allow 80/tcp  2>/dev/null || true
-sudo ufw allow 443/tcp 2>/dev/null || true
+  sudo systemctl restart caddy
+fi
 
 echo ""
 echo "============================================================"
-echo "  כמעט מוכן! עכשיו:"
-echo "  1) ערוך ${APP_DIR}/.env.local ומלא: GROQ_API_KEY, GEMINI_API_KEY, YEMOT_TOKEN"
-echo "  2) הפעל:  sudo systemctl start boti-test"
-echo "  3) בדוק:  curl -I https://${TEST_DOMAIN}/connect"
-echo "  סיסמת מסד הנתונים שנוצרה: ${DB_PASS}"
+echo "  השרת רץ! (boti.service)"
+echo "  בדיקת בסיס:   curl -I ${BASE_URL}/connect   (אמור להחזיר 200)"
+echo "  לוג חי:        sudo journalctl -u boti -f"
+echo "  להוספת מפתחות: ערוך ${APP_DIR}/.env.local (GROQ/GEMINI/YEMOT_TOKEN) ואז: sudo systemctl restart boti"
 echo "============================================================"
