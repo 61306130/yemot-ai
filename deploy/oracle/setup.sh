@@ -20,7 +20,21 @@ PUBLIC_IP="$(curl -s ifconfig.me || echo '')"
 
 echo "==> עדכון חבילות והתקנות בסיס"
 sudo apt-get update -y
-sudo apt-get install -y curl git build-essential postgresql postgresql-contrib ufw debian-keyring debian-archive-keyring apt-transport-https
+# אין צורך ב-postgres מקומי — המסד הוא Supabase מרוחק. חוסכים זיכרון בשרת קטן.
+sudo apt-get install -y curl git build-essential ufw debian-keyring debian-archive-keyring apt-transport-https
+
+echo "==> swap (קריטי לשרת 1GB כמו E2.1.Micro — אחרת ה-build נכשל בזיכרון)"
+TOTAL_MB="$(free -m | awk '/^Mem:/{print $2}')"
+if [ "${TOTAL_MB:-0}" -lt 2000 ] && [ ! -f /swapfile ]; then
+  sudo fallocate -l 3G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=3072
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile
+  sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+  echo "   נוצר swap של 3GB"
+else
+  echo "   מדלגים על swap (מספיק זיכרון או שכבר קיים)"
+fi
 
 echo "==> Node.js 20 (LTS)"
 if ! command -v node >/dev/null || [ "$(node -v | cut -c2-3)" -lt 20 ]; then
@@ -76,7 +90,7 @@ fi
 
 echo "==> התקנה ובנייה"
 npm ci
-npm run build
+NODE_OPTIONS="--max-old-space-size=1536" npm run build
 
 echo "==> שירות systemd שירוץ תמיד (boti)"
 sudo tee /etc/systemd/system/boti.service >/dev/null <<EOF
